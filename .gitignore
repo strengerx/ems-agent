@@ -38,3 +38,12 @@ temp/
 Thumbs.db
 .idea/
 .vscode/
+
+# Ignore SQLite temporary database files
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Optional: Ignore the main database file if it holds dynamic/local data
+*.db
+*.sqlite
