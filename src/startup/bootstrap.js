@@ -1,125 +1,90 @@
 import { getWindowActivity } from "../collectors/activity.collector.js";
-import logger from "../utils/logger.js";
 import { addActivity, closeActivity, getUnsyncedActivities, markActivitiesSynced } from "../queue/event.queue.js";
-import { getFirstDevice } from "../queue/device.queue.js";
 import { sendDeviceHeartbeat } from "../services/device.registration.js";
 import { syncActivitiesToServer } from "../services/activity.sync.js";
-import si from "systeminformation";
-import { formatBytes } from "../utils/helpers.js";
 
-let lastActivity = null;
-let lastActivityRecord = null;
+export const bootstrap = (config) => {
+    let stopped = false;
+    let authorized = true;
+    let current = null;
+    let captureBusy = false;
+    let heartbeatBusy = false;
+    let syncBusy = false;
+    const timers = [];
 
-const ACTIVITY_SYNC_INTERVAL_MS = 30000;
-const ACTIVITY_SYNC_BATCH_SIZE = 100;
-
-const buildHeartbeatDetails = async () => {
-    const details = {
-        operatingSystem: "",
-        osInfo: "",
-        ramInfo: "",
-        cpuInfo: "",
-        diskInfo: "",
-        networkInfo: "",
+    const closeCurrent = async () => {
+        const record = current;
+        current = null;
+        if (record) {
+            const duration = Math.max(0, Math.floor((Date.now() - record.started) / 1000));
+            await closeActivity(record.id, Math.min(duration, 86400));
+        }
+    };
+    const pause = async () => {
+        authorized = false;
+        await closeCurrent();
+    };
+    const stop = async () => {
+        if (stopped) return;
+        stopped = true;
+        timers.forEach(clearInterval);
+        await pause();
+        console.log("EMS activity collection stopped.");
+    };
+    const handleFailure = async (error) => {
+        if ([401, 403].includes(error?.status)) {
+            await stop();
+            console.error("Device authorization revoked. Re-enrollment is required.");
+        } else {
+            await pause();
+            console.error("EMS server unavailable; activity collection paused.");
+        }
     };
 
-    try {
-        const [osInfo, mem, cpu, disks, network] = await Promise.all([
-            si.osInfo(),
-            si.mem(),
-            si.cpu(),
-            si.fsSize(),
-            si.networkInterfaces(),
-        ]);
-
-        details.operatingSystem = `${osInfo.platform} ${osInfo.distro} ${osInfo.release}`;
-        details.osInfo = `${osInfo.platform} ${osInfo.distro} ${osInfo.release}`;
-        details.ramInfo = mem ? `${formatBytes(mem.total)} total, ${formatBytes(mem.free)} free` : "";
-        details.cpuInfo = cpu ? `${cpu.manufacturer} ${cpu.brand} ${cpu.speed}GHz` : "";
-        details.diskInfo = Array.isArray(disks) ? disks.map(d => `${d.fs}:${formatBytes(d.size)}`).join("; ") : "";
-        details.networkInfo = Array.isArray(network) ? network.map(n => `${n.iface}:${n.ip4 || n.ip6 || ""}`).join("; ") : "";
-    } catch (error) {
-        logger.debug({ msg: "Error building heartbeat details", err: error instanceof Error ? error.message : String(error) });
-    }
-
-    return details;
-};
-
-export const bootstrap = () => {
-
-    logger.info("Bootstrapping Agent");
-
-    // Window activity collector Local
-    setInterval(async () => {
-
-        const activity = await getWindowActivity();
-        const device = getFirstDevice();
-        if (!activity || !device) { return; }
-        const changed = !lastActivity
-            || activity.title !== lastActivity.title
-            || activity.app !== lastActivity.app;
-
-        if (changed) {
-            logger.info({ msg: "Window activity changed", activity });
-            try {
-                if (lastActivityRecord) {
-                    const duration = Math.max(0, Math.floor((Date.now() - new Date(lastActivityRecord.started_at).getTime()) / 1000));
-                    await closeActivity(lastActivityRecord.id, duration);
-                }
-
-                const insertResult = await addActivity(device.device_id, activity.app || null, activity.title || null);
-                lastActivityRecord = {
-                    id: insertResult.lastInsertRowid,
-                    started_at: new Date().toISOString()
-                };
-            } catch (err) {
-                logger.error({ msg: "Failed to save window activity", err: err instanceof Error ? err.message : String(err) });
-            }
-            lastActivity = activity;
-        }
-
-    }, 2000);
-
-    // Device heartbeat sender
-    setInterval(async () => {
+    timers.push(setInterval(async () => {
+        if (stopped || !authorized || captureBusy) return;
+        captureBusy = true;
         try {
-            const device = getFirstDevice();
-            if (!device || !device.registered) {
-                logger.debug({ msg: "Skipping heartbeat: device not registered" });
-                return;
-            }
+            const activity = await getWindowActivity();
+            if (stopped || !authorized) return;
+            const app = activity?.app;
+            if (!app) { await closeCurrent(); return; }
+            if (app === current?.app) return;
+            await closeCurrent();
+            if (stopped || !authorized) return;
+            const record = await addActivity(config.deviceId, app, null);
+            current = { id: record.lastInsertRowid, app, started: Date.now() };
+            if (stopped || !authorized) await closeCurrent();
+        } catch { console.error("Unable to record activity."); }
+        finally { captureBusy = false; }
+    }, 2000));
 
-            const details = await buildHeartbeatDetails();
-            await sendDeviceHeartbeat(device, details);
-            logger.debug({ msg: "Device heartbeat sent" });
-        } catch (err) {
-            logger.error({ msg: "Failed to send device heartbeat", err: err instanceof Error ? err.message : String(err) });
-        }
-    }, 10000);
-
-    // Activity sync sender
-    setInterval(async () => {
+    timers.push(setInterval(async () => {
+        if (stopped || heartbeatBusy) return;
+        heartbeatBusy = true;
         try {
-            const device = getFirstDevice();
-            if (!device || !device.registered) {
-                logger.debug({ msg: "Skipping activity sync: device not registered" });
-                return;
-            }
+            await sendDeviceHeartbeat(config);
+            if (!stopped) authorized = true;
+        } catch (error) {
+            await handleFailure(error);
+        } finally { heartbeatBusy = false; }
+    }, 10000));
 
-            const activities = getUnsyncedActivities(ACTIVITY_SYNC_BATCH_SIZE);
-            if (!activities?.length) {
-                logger.debug({ msg: "No unsynced activities to sync" });
-                return;
-            }
+    timers.push(setInterval(async () => {
+        if (stopped || !authorized || syncBusy) return;
+        syncBusy = true;
+        try {
+            const records = getUnsyncedActivities(config.deviceId, 25);
+            if (!records.length) return;
+            await syncActivitiesToServer(config, records);
+            markActivitiesSynced(records.map(record => record.id));
+        } catch (error) {
+            await handleFailure(error);
+        } finally { syncBusy = false; }
+    }, 30000));
 
-            const response = await syncActivitiesToServer(device, activities);
-            logger.info({ msg: "Activity bulk sync response", count: activities.length, response });
-
-            const activityIds = activities.map((activity) => activity.id);
-            markActivitiesSynced(activityIds);
-        } catch (err) {
-            logger.error({ msg: "Failed to sync activities", err: err instanceof Error ? err.message : String(err) });
-        }
-    }, ACTIVITY_SYNC_INTERVAL_MS);
-
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+    console.log("EMS activity collection is active. Press Ctrl+C to stop.");
+    return stop;
 };
