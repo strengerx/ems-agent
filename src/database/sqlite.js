@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import logger from "../utils/logger.js";
 
-const db = new Database("agent.db");
+const db = new Database(process.env.EMS_SECURE_DB_FILE || "agent-secure.db");
 
 db.pragma("journal_mode = WAL");
 

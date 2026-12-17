@@ -14,10 +14,7 @@ export const getWindowActivity = async () => {
 
     try {
         return {
-            title: window.title,
-            app: window.owner?.name,
-            path: window.owner?.path,
-            pid: window.owner?.processId,
+            app: window.owner?.name?.slice(0, 200),
         };
     } catch (err) {
         logger.error({ msg: 'getWindowActivity processing error', err: err instanceof Error ? err.message : String(err) });

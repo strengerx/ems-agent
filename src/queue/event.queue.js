@@ -4,31 +4,31 @@ import { SyncStatus } from "../constants/status.constants.js";
 export const addActivity = async (deviceId, appName, windowTitle) => {
     const stmt = db.prepare(`
         INSERT INTO activities (device_id, app_name, window_title, started_at)
-        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        VALUES (?, ?, ?, ?)
     `);
-    return stmt.run(deviceId, appName, windowTitle);
+    return stmt.run(deviceId, appName, null, new Date().toISOString());
 };
 
 export const closeActivity = async (activityId, duration) => {
     const stmt = db.prepare(`
         UPDATE activities
-        SET ended_at = CURRENT_TIMESTAMP,
+        SET ended_at = ?,
             duration = ?,
             sync_status = ?
         WHERE id = ?
     `);
-    return stmt.run(duration, SyncStatus.UNSYNCED, activityId);
+    return stmt.run(new Date().toISOString(), duration, SyncStatus.UNSYNCED, activityId);
 };
 
-export const getUnsyncedActivities = (limit = 100) => {
+export const getUnsyncedActivities = (deviceId, limit = 100) => {
     const stmt = db.prepare(
         `SELECT *
          FROM activities
-         WHERE sync_status = ?
+         WHERE sync_status = ? AND device_id = ? AND ended_at IS NOT NULL
          ORDER BY started_at ASC
          LIMIT ?`
     );
-    return stmt.all(SyncStatus.UNSYNCED, limit);
+    return stmt.all(SyncStatus.UNSYNCED, deviceId, limit);
 };
 
 export const markActivitiesSynced = (activityIds) => {
