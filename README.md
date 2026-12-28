@@ -8,6 +8,8 @@ and fresh server authorization are required. See [Phase 09](docs/phases/PHASE-09
 for the notice, controls, policy example and server changes. Do not use
 foreground observations as attendance or proof of work.
 
+**Release status: HOLD.** See the [dated release review](docs/releases/2026-12-28-2.0.0.md) and [Phase 15 qualification procedure](docs/phases/PHASE-15.md). A successful local evidence check does not authorize rollout.
+
 ## Regression checks
 
 See [Phase 10](docs/phases/PHASE-10.md) for the Windows clean-install and lifecycle gate

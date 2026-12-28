@@ -13,6 +13,7 @@
     "build": "node scripts/build.js",
     "test": "node --test tests/*.test.js",
     "test:portable": "node scripts/portable.mjs",
+    "release:review": "node scripts/phase15/review.mjs",
     "release:prepare": "node scripts/release/prepare.mjs",
     "release:lab": "node scripts/release/package.mjs lab",
     "test:staging:local": "node scripts/phase05/staging.mjs",

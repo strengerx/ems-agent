@@ -1,0 +1,50 @@
+{
+  "reviewDate": "2026-12-28",
+  "decision": "HOLD",
+  "authorizedDevices": 0,
+  "revision": "f0be250ad049aa7a54f4157a7717bf84889385da",
+  "bundleSha256": "547e506e00bbefe26f854fa852a211ef8b576e2752c8657d86ffac8995b7d8cf",
+  "publisherSha256": "0e13c6c626d8b2a46c0c8c09cbb651ab9f4cecb30d2c9968dad79f9945f942b2",
+  "files": {
+    "archive": {
+      "path": "output/phase13/build-KGyZ80/ems-agent-2.0.0-win32-x64.zip",
+      "sha256": "5738c07928dbb1ea98c262bee40a8ffa0f3452c29739ead2d7cbe5e0276045bb"
+    },
+    "envelope": {
+      "path": "output/phase13/build-KGyZ80/release.json",
+      "sha256": "299cf89286a0c834ffc9a163f716b7ea7428dbef514729bd910ae9f5da2f3ee1"
+    },
+    "smoke": {
+      "path": "output/phase13/build-KGyZ80/ems-agent-2.0.0-win32-x64.zip.smoke.json",
+      "sha256": "7788f30e054b1bc51f9143a74fb64c50a3fdd99085fff61b92bc9a014f9ec007"
+    },
+    "drill": {
+      "path": "output/phase13/build-KGyZ80/drill.json",
+      "sha256": "8141bb24da72e1083cbbb5402a48b903a751983d860eb9070576e7f7d046ae4a"
+    },
+    "windows": {
+      "path": "output/phase15/f0be250/agent/output/phase00/ems-phase00-VHqeCY/baseline.json",
+      "sha256": "f86b3b3effd1a58424618bd12ab217c30ae8916d9a8251d5eb6b7fc3eeb331f3"
+    },
+    "sources": {
+      "path": "output/phase15/f0be250/agent/output/phase00/ems-phase00-VHqeCY/manifest.json",
+      "sha256": "6bb504efce1d4db7d890d8fd76633b2de93ab68f63d99f0f2ab5d7e82e2e1a0d"
+    },
+    "portable": {
+      "path": "output/phase15/f0be250/agent/output/portable.json",
+      "sha256": "1ce39277c01ba1deb9243b5f3a6dd0d38113eff2955e36d6ff7a456ad9d339ba"
+    },
+    "stage": {
+      "path": "output/phase15/f0be250/agent/output/phase05/staging.json",
+      "sha256": "f7e1163c8982ca15d169d3a0ea1958e54cd6d3d57e38d51b521c44da0f88bdf9"
+    },
+    "fleet": {
+      "path": "output/phase15/f0be250/agent/output/phase14/fleet.json",
+      "sha256": "7427c88a05ac54cad75b6656b69df3137e968e4d8b0e38f940c75b3d57bec5e1"
+    },
+    "perf": {
+      "path": "output/phase15/f0be250/agent/output/phase11/run-zUcWEe/results.json",
+      "sha256": "480efceb4cfc49c4d657950bba01e18c6e7e50c71907ef26905961a490bf89e8"
+    }
+  }
+}

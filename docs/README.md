@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) | [Original audit](AUDIT.md) | [Implementation plan](IMPLEMENTATION-PLAN.md)
 
-**Rollout: HOLD.** Phase numbers follow the audit, not completion order. Phase 05 passed local staging; shared staging and independent review are outstanding. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
+**Rollout: HOLD.** Phase numbers follow the audit, not completion order. [Phase 15 release decision](releases/2026-12-28-2.0.0.md): no pilot authorized. Shared staging and independent review are outstanding. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
 
 | Phase | Topic |
 |---|---|
@@ -21,4 +21,4 @@
 | 12 | [Operator alerts and incident runbook](phases/PHASE-12.md) |
 | 13 | [Packaging, signing and recovery](phases/PHASE-13.md) |
 | 14 | [Server and fleet controls - lab only](phases/PHASE-14.md) |
-| 15 | [Independent review and rollout - planned](IMPLEMENTATION-PLAN.md#phase-15--independent-review-pilot-and-rollout) |
+| 15 | [Independent review and rollout - HOLD](phases/PHASE-15.md) |
