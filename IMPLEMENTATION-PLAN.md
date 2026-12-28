@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. Phases 02–03, 05 and 08–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. Phases 03, 05 and 08–15 remain open.
 
 ## How to execute the plan
 
@@ -54,10 +54,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Change:** [idle collector](src/collectors/idle.collector.js), [activity collector worker](src/workers/activity-collector.worker.js), [heartbeat collector](src/collectors/heartbeat.collector.js).
 
-- [ ] Declare the Win32 input structure as in/out, use unsigned tick differences and reject implausible values. Move native initialization into a guarded path. Return unknown on failure, never active by default.
-- [ ] Remove the five-second sampling jitter from the two-second local poll. Retain independent network jitter. Record actual elapsed time and missed samples.
-- [ ] Model active, idle, locked, disconnected, suspended and unknown. Process Windows session and power notifications, clear stale foreground state and require a fresh observation on resume. Separate interactive-session capture from machine health.
-- [ ] Define behavior for fast user switching, RDP reconnect and multiple sessions. Do not attribute a second user's activity to the first user.
+- [x] Declare the Win32 input structure as in/out, use unsigned tick differences and reject implausible values. Move native initialization into a guarded path. Return unknown on failure, never active by default.
+- [x] Remove the five-second sampling jitter from the two-second local poll. Retain independent network jitter. Record actual elapsed time and missed samples.
+- [x] Model active, idle, locked, disconnected, suspended and unknown. Process Windows session and power notifications, clear stale foreground state and require a fresh observation on resume. Separate interactive-session capture from machine health.
+- [x] Define behavior for fast user switching, RDP reconnect and multiple sessions. Do not attribute a second user's activity to the first user.
+
+**Local evidence:** [Session checks, trace procedure and remaining VM gates](PHASE-02.md).
 
 **Exit evidence:** Timestamped scripted traces covering real input, the five-minute threshold, tick wrap, lock/unlock, sleep, session change, RDP and unavailable APIs. No locked or disconnected interval is classified as active. Reconcile live state with the stored timeline in Phase 03.
 

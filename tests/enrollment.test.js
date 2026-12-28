@@ -242,7 +242,11 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
 
     await t.test("collector shutdown ends the row at the last observed sample, not stop time", async () => {
         const { startActivityCollector } = await load("workers/activity-collector.worker.js");
-        const worker = startActivityCollector(async () => ({ app: "fixture", title: "synthetic" }));
+        const worker = startActivityCollector(async () => ({ app: "fixture", title: "synthetic" }), {
+            open: () => ({ id: 1, read: () => "interactive" }),
+            subscribe: () => ({ pump() {}, close() {} }),
+            idle: () => ({ isIdle: false }),
+        });
         await new Promise(resolve => setImmediate(resolve));
         const open = db.prepare("SELECT id FROM activities WHERE ended_at IS NULL").get();
         assert.ok(open);
@@ -252,6 +256,50 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         const row = db.prepare("SELECT ended_at,last_observed_at FROM activities WHERE id=?").get(open.id);
         assert.equal(row.ended_at, row.last_observed_at);
         assert.ok(row.ended_at && row.ended_at < stopAt);
+    });
+
+    await t.test("session changes suppress foreground and stale heartbeat data without suppressing metrics", async () => {
+        const { startActivityCollector } = await load("workers/activity-collector.worker.js");
+        const { getFormattedHeartbeatDetails } = await load("collectors/heartbeat.collector.js");
+        const { getCurrentActivity } = await load("state/activity.state.js");
+        let notify, reads = 0, state = "locked";
+        const sources = {
+            open: () => ({ id: 1, read: () => state }),
+            subscribe: (_, handler) => { notify = handler; return { pump() {}, close() {} }; },
+            idle: () => ({ isIdle: false }),
+        };
+        const read = async () => { reads++; return { app: "lab", title: "sample", path: "private", pid: 5 }; };
+        const tick = () => new Promise(resolve => setImmediate(resolve));
+        let worker = startActivityCollector(read, sources);
+        await tick();
+        await worker.stop();
+        assert.equal(reads, 0);
+        state = "interactive";
+        worker = startActivityCollector(async () => {
+            notify("locked");
+            notify("refresh");
+            return read();
+        }, sources);
+        await tick();
+        await worker.stop();
+        assert.equal(db.prepare("SELECT count(*) FROM activities WHERE app_name='lab'").pluck().get(), 0);
+        worker = startActivityCollector(read, sources);
+        try {
+            await tick();
+            const live = await getFormattedHeartbeatDetails(async () => ({}));
+            assert.equal(live.activity.appName, "lab");
+            assert.ok(!("pid" in live.activity || "path" in live.activity));
+            const heartbeat = await getFormattedHeartbeatDetails(async () => {
+                notify("disconnected");
+                return { healthy: true };
+            });
+            assert.equal(heartbeat.idle.state, "disconnected");
+            assert.equal(heartbeat.activity, null);
+            assert.equal(heartbeat.metrics.healthy, true);
+            notify("refresh");
+            assert.equal(getCurrentActivity(), null);
+            assert.equal((await getFormattedHeartbeatDetails(async () => ({}))).activity, null);
+        } finally { await worker.stop(); }
     });
 
     await t.test("shutdown aborts a signed sync without acknowledging pending rows", { timeout: 15000 }, async () => {

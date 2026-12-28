@@ -49,10 +49,11 @@ tests/                        node:test scaffold
    (generating a UUID if needed) and registers it with the server using
    `E_TOKEN` only for a new, pending device. New credentials are bound to
    the enrolling Windows user. Blocked devices do not automatically re-enroll.
-2. **Activity collector** (every 2s) — polls the active window; on change,
-   closes the previous activity row and opens a new one in SQLite.
-3. **Heartbeat** (every 10s) — if registered, POSTs current OS/CPU/RAM/disk/
-   network info to the server.
+2. **Activity collector** (every 2s) checks the agent's own Windows session
+   before and after foreground sampling. Only an enrolled, unlocked, active
+   session can record foreground activity. See [Phase 02](PHASE-02.md).
+3. **Heartbeat** (every 10s) reports machine health independently of session
+   availability. It omits stale foreground data, process IDs and paths.
 4. **Activity sync** (every 30s) — batches up to 100 unsynced, completed
    activities and POSTs them to the server, then marks them synced.
 
