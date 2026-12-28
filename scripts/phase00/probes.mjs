@@ -151,6 +151,9 @@ try {
     assert.ok(attempt.lastRun && !attempt.isRunning, "Sync attempt did not settle");
     assert.ok(receipt, "Mock never received a signed two-row batch");
     check("verifiedHeartbeatAndBulk",nonces.size,2);
+    const { events } = await import("../../src/ops/events.js");
+    check("partialReceiptNotCountedAsAccepted",events.unverifiedReceipt === true &&
+        events.lastAcceptedUploadAt === undefined,true);
     const delivered = db.prepare("SELECT uuid FROM activities WHERE sync_status=1").pluck().all();
     assert.ok(delivered.includes(receipt), "Acknowledged row not marked");
     check("omittedRowsMarkedSynced", delivered.filter(id => id !== receipt).length, 0);

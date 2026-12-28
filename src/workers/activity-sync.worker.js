@@ -1,3 +1,4 @@
+import { recordReceipt } from "../ops/events.js";
 import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import { isStorageFailure } from "../database/capacity.js";
@@ -49,14 +50,15 @@ export function startActivitySyncWorker() {
             }
 
             try {
-                await syncActivitiesToServer(device, activities, signal);
+                const reply = await syncActivitiesToServer(device, activities, signal);
                 signal.throwIfAborted();
 
                 if (permit.signal.aborted) return;
+                recordReceipt(reply, activities);
                 markActivitiesSynced(activities.map((activity) => activity.id));
 
                 logger.info({
-                    msg: "Activities synced",
+                    msg: "Activity batch returned",
                     count: activities.length,
                 });
             } catch (err) {

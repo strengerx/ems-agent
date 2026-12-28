@@ -1,3 +1,4 @@
+import { events } from "../ops/events.js";
 import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import config from "../config/index.js";
@@ -66,6 +67,7 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
             before.generation !== after.generation) return finish();
 
         const sample = timeline.observe(getFirstDevice().device_id, activity);
+        if (sample) events.lastObservationAt = sample.observedAt;
         const updated = storage.check();
         if (updated.paused) return finish(updated);
         setCurrentActivity(activity, sample);

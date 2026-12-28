@@ -10,10 +10,8 @@ import config from "../config/index.js";
  * process but for a background Windows agent running for a year, stdout is
  * usually redirected to a single file that never rotates and grows without
  * bound. `pino-roll` gives us size-based rotation with automatic pruning of
- * old files so the agent doesn't slowly fill the disk with logs. Rotated
- * files past the configured retention are pruned by the maintenance worker
- * (see workers/maintenance.worker.js), the same way DB/backup retention is
- * handled.
+ * old files. The operator monitor also sweeps expired rotations and excess
+ * bytes across process restarts.
  */
 function buildTransport() {
     if (!config.isProduction) {

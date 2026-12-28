@@ -5,6 +5,9 @@ import logger from "../utils/logger.js";
 
 export const createActivityTimeline = options => createTimeline(db, options);
 
+const eligible = db.prepare("SELECT 1 FROM activities WHERE sync_status=0 AND ended_at IS NOT NULL AND policy_id=? LIMIT 1");
+export const hasPendingBatch = scope => !!eligible.get(scope);
+
 const stmts = {
     getUnsyncedActivities: db.prepare(`
         SELECT id, uuid, device_id, app_name, policy_id, started_at, ended_at, duration,

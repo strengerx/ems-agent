@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. [Phase 11](PHASE-11.md) local benchmarks and forecast implemented; staging and real-time qualification pending. Phases 05 and 12-15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. [Phase 11](PHASE-11.md) local benchmarks and forecast implemented; staging and real-time qualification pending. [Phase 12](PHASE-12.md) local diagnostics and incident runbooks implemented; independent drills and fleet routing pending. Phases 05 and 13-15 remain open.
 
 ## How to execute the plan
 
@@ -188,9 +188,11 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Ops · **Depends on:** 01, 07, 08 · **Estimate:** 3–5 days
 
-- [ ] Expose last observation, last authorized heartbeat, last accepted upload, oldest pending age, queue size, quarantine count, disk headroom, worker failures, agent version and policy revision. Keep collection and delivery states separate.
-- [ ] Provide a redacted local status command and diagnostic export. Exclude credentials, raw DBs, activity content and arbitrary server responses. Bound logs by age and size.
-- [ ] Create alerts and runbooks for stale heartbeat, stalled delivery despite healthy heartbeat, disk pause, repeated enrollment failure, migration failure and version drift. Identify first responder and escalation owner.
+- [x] Expose last observation, last authorized heartbeat, last accepted upload, oldest pending age, queue size, quarantine count, disk headroom, worker failures, agent version and policy revision. Keep collection and delivery states separate.
+- [x] Provide a redacted local status command and diagnostic export. Exclude credentials, raw DBs, activity content and arbitrary server responses. Bound logs by age and size.
+- [x] Create alerts and runbooks for stale heartbeat, stalled delivery despite healthy heartbeat, disk pause, repeated enrollment failure, migration failure and version drift. Identify first responder and escalation owner.
+
+**Local evidence:** [Operator workflow and fault injection](PHASE-12.md). Receipt reporting is not proof of server durability.
 
 **Exit evidence:** Inject each failure. An operator can identify the affected component, distinguish planned pause from fault and follow a recovery procedure without seeing private activity. Scan exported diagnostics with canary values.
 

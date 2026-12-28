@@ -132,6 +132,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
     const { protectText } = await load("services/dpapi.service.js");
     const { startRegistrationWorker } = await load("workers/registration.worker.js");
     const { startActivitySyncWorker } = await load("workers/activity-sync.worker.js");
+    const { events } = await load("ops/events.js");
     const { privacy } = await load("privacy/runtime.js");
     const { privacyCommand } = await load("privacy/console.js");
     const policy = {
@@ -301,6 +302,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
             metrics:{cpuPercent:5,disk:{path:canary},network:{pid:canary}}}));
         await tick();
         await worker.stop();
+        assert.ok(events.lastAuthorizedHeartbeatAt);
         assert.ok(heartbeat.activityPolicy);
         assert.equal(heartbeat.metrics.cpuPercent,5);
         assert.ok(!JSON.stringify(heartbeat).includes(canary));
@@ -308,6 +310,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         await attempt("excluded.exe");
         assert.equal(db.prepare("SELECT count(*) FROM activities").pluck().get(),0);
         await attempt("fixture");
+        assert.ok(events.lastObservationAt);
         assert.equal(db.prepare("SELECT window_title FROM activities").pluck().get(),null);
         privacyCommand("pause");
         await attempt("fixture");
@@ -450,6 +453,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         await new Promise(resolve => setImmediate(resolve));
         await sync.stop();
         assert.equal(calls,1);
+        assert.ok(events.lastAcceptedUploadAt);
         assert.equal(count(),0);
         assert.equal(capacity.check().queueRows,0);
     });

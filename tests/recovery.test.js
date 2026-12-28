@@ -174,6 +174,9 @@ test("CLI restores to empty private storage; offline startup cannot connect or r
     try {
         const ready = await Promise.race([once(owner.stdout, "data"), died]);
         assert.equal(String(ready[0]).trim(), "locked");
+        const empty = run("dist/index.js","--status");
+        assert.equal(empty.status,2,empty.stderr);
+        assert.deepEqual(JSON.parse(empty.stdout).alerts,["status-unavailable"]);
         for (const args of [[], ["--restore",backup]]) {
             const duplicate = run("dist/index.js", ...args);
             assert.equal(duplicate.status, 1, duplicate.stderr);
@@ -193,9 +196,24 @@ test("CLI restores to empty private storage; offline startup cannot connect or r
         net.Socket.prototype.connect = () => process.exit(70);
         await import("./dist/index.js");
         if (!process.listenerCount("SIGINT")) process.exit(71);
+        const { spawnSync } = await import("node:child_process");
+        const live = spawnSync(process.execPath,["dist/index.js","--status"],{encoding:"utf8",windowsHide:true,timeout:10000});
+        if (live.status !== 2 || JSON.parse(live.stdout).lifecycle !== "running" ||
+            !JSON.parse(live.stdout).alerts.includes("enrollment-failed")) process.exit(72);
         setTimeout(() => process.emit("SIGINT"), 350);
     `);
     assert.equal(start.status, 0, start.stderr);
+    const status = run("dist/index.js","--status");
+    assert.equal(status.status,0,status.stderr);
+    const snapshot = JSON.parse(status.stdout);
+    assert.equal(snapshot.lifecycle,"stopped");
+    assert.equal(snapshot.enrollment,"repair");
+    assert.equal(snapshot.storage.pending,1);
+    const diagnostic = path.join(sandbox,"support.json");
+    const exported = run("dist/index.js","--diagnostics",diagnostic);
+    assert.equal(exported.status,0,exported.stderr);
+    const text = fs.readFileSync(diagnostic,"utf8");
+    for (const secret of [uuid,"canary","synthetic","server","agent.db"]) assert.ok(!text.includes(secret));
     const copy = new Database(path.join(target, "agent.db"), { readonly: true });
     try {
         checkIntegrity(copy);
@@ -203,6 +221,13 @@ test("CLI restores to empty private storage; offline startup cannot connect or r
         assert.deepEqual(copy.prepare("SELECT uuid,sync_status FROM activities").raw().all(), [[uuid,0]]);
         for (const table of ["system_info","system_snapshots"]) assert.equal(copy.prepare("SELECT count(*) FROM " + table).pluck().get(),1);
     } finally { copy.close(); }
+    const newer = new Database(path.join(target,"agent.db"));
+    newer.pragma("user_version=9999");
+    newer.close();
+    assert.equal(run("dist/index.js").status,1);
+    const failed = run("dist/index.js","--status");
+    assert.equal(failed.status,2);
+    assert.deepEqual(JSON.parse(failed.stdout).alerts,["migration-failed"]);
 });
 
 test("current-version restores block enrolled and pending identities and preserve revocation", t => {

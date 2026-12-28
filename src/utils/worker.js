@@ -11,7 +11,7 @@ export function startWorker({ name, interval, task, jitter = 0, startupJitter = 
     const controller = new AbortController();
     const { signal } = controller;
     const status = { state: "starting", isRunning: false, lastRun: null,
-        lastDuration: 0, failureCount: 0, nextDelayMs: 0 };
+        lastDuration: 0, failureCount: 0, failures: 0, nextDelayMs: 0 };
     const wait = ms => sleep(ms, undefined, { signal }).catch(error => {
         if (!signal.aborted) throw error;
     });
@@ -38,6 +38,7 @@ export function startWorker({ name, interval, task, jitter = 0, startupJitter = 
             if (signal.aborted) break;
             if (result?.failed) {
                 status.failureCount++;
+                status.failures++;
                 onError?.(result.error);
             } else {
                 status.failureCount = 0;

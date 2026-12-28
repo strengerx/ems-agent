@@ -14,7 +14,8 @@ const db = new Database(dbPath);
 
 export let capacity;
 try {
-    runMigrations(db, dbPath, backupsDir);
+    try { runMigrations(db, dbPath, backupsDir); }
+    catch (error) { throw Object.assign(Error(error.message,{cause:error}),{code:"EMS_MIGRATION"}); }
     db.pragma("journal_mode = WAL");
     db.pragma("journal_size_limit = 16777216"); // Reclaim oversized WAL on reuse, not a hard quota.
     capacity = createCapacity(db, {

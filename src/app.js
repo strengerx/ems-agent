@@ -1,3 +1,4 @@
+import { startMonitor } from "./ops/monitor.js";
 import { startPrivacyConsole } from "./privacy/console.js";
 import { createShutdown } from "./utils/shutdown.js";
 import { startRegistrationWorker } from "./workers/registration.worker.js";
@@ -34,19 +35,18 @@ export async function start() {
     logger.info({ msg: "Bootstrapping EMS Agent workers" });
 
     const collector = startActivityCollector();
-    const workers = [
-        startPrivacyConsole(collector),
-        regWorker,
-        collector,
-        startHeartbeatWorker(),
-        startActivitySyncWorker(),
-        startRetentionWorker(),
-        startWalMaintenanceWorker(),
-    ];
+    const services = {
+        registration:regWorker, collector, heartbeat:startHeartbeatWorker(), sync:startActivitySyncWorker(),
+        retention:startRetentionWorker(), wal:startWalMaintenanceWorker(),
+    };
+    const consoleWorker = startPrivacyConsole(collector);
+    const monitor = startMonitor(services);
+    const workers = [monitor, consoleWorker, ...Object.values(services)];
 
     const shutdown = createShutdown({
         workers,
         close() {
+            monitor.finish();
             closeHttpAgents();
             closeDatabase();
         },

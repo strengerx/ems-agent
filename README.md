@@ -13,6 +13,13 @@ See [Phase 10](PHASE-10.md) for the Windows clean-install and lifecycle gate
 The Windows gate intentionally fails while the Phase 05 partial-receipt
 defect remains. The ordinary unit test command does not cover that probe.
 
+## Operator diagnostics
+
+Use `node index.js --status` to read the private health snapshot without
+opening SQLite, or `node index.js --diagnostics <absolute-new-file.json>`
+to create a redacted local support report. See the [operator runbook](PHASE-12.md)
+for exit codes, alert thresholds, escalation and privacy limits.
+
 ## Performance lab
 
 Run `npm run perf` on the pinned Windows installation for a short paced
@@ -128,6 +135,9 @@ See `.env.example`. All variables the code reads:
 | `EMS_ENV_FILE` | Absolute configuration file path supplied by the process | installation-local `.env` |
 | `EMS_DATA_DIR` | Absolute private data directory outside the installation | `%LOCALAPPDATA%\EMS Agent\V2` |
 | `LOG_DIR` | Log directory under the data root | `logs` |
+| `LOG_MAX_SIZE_MB` | Production log rotation threshold | 10 |
+| `LOG_RETENTION_DAYS` | Maximum log age in days and retained rotation count, plus active file | 14 |
+| `EMS_EXPECTED_VERSION` | Optional approved numeric release version for drift alerts | unset |
 | `LOG_LEVEL` | pino log level | `info` (prod) / `debug` (dev) |
 | `E_TOKEN` | bootstrap token for initial registration only | — |
 | `EMS_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins, e.g. `https://ems.example.org` | empty |

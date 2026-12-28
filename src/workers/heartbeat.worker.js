@@ -1,3 +1,4 @@
+import { recordHeartbeat } from "../ops/events.js";
 import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import config from "../config/index.js";
@@ -40,7 +41,7 @@ export function startHeartbeatWorker(build = buildHeartbeatDetails) {
                     blockEnrollment(device, true);
                     return { stop: true, failed: true, state: "revoked" };
                 }
-                privacy.authorize(ticket, reply, getFirstDevice());
+                recordHeartbeat(reply, privacy.authorize(ticket, reply, getFirstDevice()));
 
                 logger.debug({ msg: "Heartbeat sent" });
             } catch (err) {
