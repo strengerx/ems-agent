@@ -1,5 +1,7 @@
 # Phase 13 - Windows packaging and recovery
 
+> Follow-up: the [Phase 05 receipt fix](PHASE-05.md) passed a later Windows baseline and isolated MongoDB staging. Failures below describe the original run, not the updated endpoint.
+
 **HOLD. Lab artifact only.** This is an offline, script-based installer with a detached Ed25519 signature over a manifest, not an MSI, Authenticode signature, trusted Windows publisher or approved employer deployment. The ZIP includes production dependencies, not Node or enrollment credentials. No agent was installed on a real endpoint, registered for automatic startup or published externally.
 
 ## Target and trust model

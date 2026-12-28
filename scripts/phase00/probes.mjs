@@ -50,9 +50,11 @@ const server = http.createServer(async (request, response) => {
             authorized:true,policyHash:body.activityPolicy.hash,subjectId:"fixture",serverId:"lab",
             expiresAt:new Date(Date.now()+30000).toISOString(),
         }}));
-    } else if (request.url === routes.bulk && body.length === 2) {
-        receipt = body[0].uuid;
-        response.end(JSON.stringify({ data: { activities: [{ uuid: receipt }] } }));
+    } else if (request.url === routes.bulk && body.activities?.length === 2) {
+        const { activities, ...header } = body;
+        receipt = activities[0].uuid;
+        response.end(JSON.stringify({ ...header, results: [{ uuid:receipt, status:"accepted",
+            sha256:createHash("sha256").update(JSON.stringify(activities[0])).digest("hex") }] }));
     } else {
         response.writeHead(400).end("{}");
     }

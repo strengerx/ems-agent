@@ -12,8 +12,8 @@ foreground observations as attendance or proof of work.
 
 See [Phase 10](docs/phases/PHASE-10.md) for the Windows clean-install and lifecycle gate
 (`npm run test:windows`) and the portable subset (`npm run test:portable`).
-The Windows gate intentionally fails while the Phase 05 partial-receipt
-defect remains. The ordinary unit test command does not cover that probe.
+The Windows gate checks that omitted records stay pending. See [Phase 05](docs/phases/PHASE-05.md)
+for the signed MongoDB staging exercise (`npm run test:staging:local`). It runs separately from CI.
 
 ## Operator diagnostics
 
@@ -81,7 +81,7 @@ tests/                        node:test scaffold
    Each confirmed sample checkpoints the [activity timeline](docs/phases/PHASE-03.md).
 3. **Heartbeat** (every 10s) reports machine health independently of session
    availability. It carries no foreground or idle data. Participating clients request a short-lived grant.
-4. **Activity sync** is disabled by default pending receipt verification.
+4. **Activity sync** is disabled by default. It requires a [version 1 receipt server](docs/phases/PHASE-05.md).
    Only isolated fixtures should opt in. [Storage protection](docs/phases/PHASE-08.md)
    pauses collection at the row, byte or free-space threshold. Heartbeats
    report the reason and queue depth even when bulk delivery is off.

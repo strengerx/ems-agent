@@ -14,48 +14,38 @@ const stmts = {
                CASE WHEN window_title IS NOT NULL THEN 1 END AS window_title
         FROM activities
         WHERE sync_status = ? AND policy_id = ? AND ended_at IS NOT NULL
-        ORDER BY started_at
+        AND id > ? ORDER BY id
         LIMIT ?
     `),
 };
 
-/**
- * `markActivitiesSynced` takes a variable-length array of ids, so its SQL
- * (and therefore its prepared statement) depends on the batch size. We
- * cache one prepared statement per distinct batch size seen so far instead
- * of preparing a fresh one on every call — in practice there's only ever
- * one or two distinct sizes (the configured batch size, and a smaller
- * final batch), so this still gives full statement reuse in steady state.
- */
-const markSyncedStmtCache = new Map();
-function getMarkSyncedStmt(count) {
-    let stmt = markSyncedStmtCache.get(count);
-    if (!stmt) {
-        const placeholders = Array(count).fill("?").join(",");
-        stmt = db.prepare(
-            `UPDATE activities SET sync_status = ? WHERE sync_status = 0 AND id IN (${placeholders})`
-        );
-        markSyncedStmtCache.set(count, stmt);
-    }
-    return stmt;
-}
-
-export const getUnsyncedActivities = (scope, limit = 100) => {
-    return stmts.getUnsyncedActivities.all(SyncStatus.UNSYNCED, scope, limit);
+export const getUnsyncedActivities = (scope, limit = 100, after = 0) => {
+    const select = cursor => stmts.getUnsyncedActivities.all(SyncStatus.UNSYNCED, scope, cursor, limit);
+    const rows = select(after);
+    return rows.length || !after ? rows : select(0);
 };
 
 export const holdActivity = id => db.prepare(
     "UPDATE activities SET sync_status=2, quarantine_reason='privacy' WHERE id=? AND sync_status=0"
 ).run(id);
 
-export const markActivitiesSynced = (activityIds) => {
-    if (!activityIds?.length) return;
+const apply = db.prepare(`UPDATE activities SET sync_status=?, quarantine_reason=?
+    WHERE id=? AND uuid=? AND policy_id=? AND device_id=? AND sync_status=0
+    AND app_name=? AND started_at=? AND ended_at=? AND duration=? AND window_title IS NULL`);
 
-    return getMarkSyncedStmt(activityIds.length).run(
-        SyncStatus.SYNCED,
-        ...activityIds
-    );
-};
+export const applyReceipt = db.transaction((rows, outcomes) => {
+    let delivered = 0;
+    for (const row of rows) {
+        const status = outcomes.get(row.uuid);
+        if (!status) continue;
+        const accepted = status === "accepted" || status === "duplicate";
+        const result = apply.run(accepted ? 1 : 2, accepted ? null : "delivery-" + status,
+            row.id,row.uuid,row.policy_id,row.device_id,row.app_name,row.started_at,row.ended_at,row.duration);
+        if (result.changes !== 1) throw Error("Queue changed during delivery");
+        if (accepted) delivered++;
+    }
+    return delivered;
+});
 
 export const closeDanglingActivities = () => {
     const result = recoverActivities(db);

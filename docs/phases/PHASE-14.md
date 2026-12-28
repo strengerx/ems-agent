@@ -1,5 +1,7 @@
 # Phase 14 - Server and fleet controls
 
+> Follow-up: the [Phase 05 receipt fix](PHASE-05.md) passed a later Windows baseline and isolated MongoDB staging. Failures below describe the original run, not the updated endpoint.
+
 **28 December 2026 | HOLD | Local contract verified; staging integration blocked.**
 Lead: API/product. Independent reviewer and named operational owners: not confirmed.
 No staging tenant, issuer-backed test accounts or approved server revision were established.

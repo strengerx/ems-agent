@@ -9,12 +9,13 @@ import { RegistrationStatus } from "../constants/status.constants.js";
 import { getFirstDevice, blockEnrollment } from "../repositories/device.repository.js";
 import {
     getUnsyncedActivities, holdActivity,
-    markActivitiesSynced,
+    applyReceipt,
 } from "../repositories/activity.repository.js";
 import { syncActivitiesToServer } from "../services/activity-sync.service.js";
 
 export function startActivitySyncWorker() {
     if (!config.bulkEnabled) logger.warn({ msg: "Bulk activity delivery disabled" });
+    let cursor = 0;
     return startWorker({
         name: "Activity Sync",
         interval: config.timings.activitySyncIntervalMs,
@@ -37,7 +38,7 @@ export function startActivitySyncWorker() {
 
             const permit = privacy.session(device);
             if (!permit) return;
-            const rows = getUnsyncedActivities(permit.scope, config.timings.activitySyncBatchSize);
+            const rows = getUnsyncedActivities(permit.scope, Math.min(100, config.timings.activitySyncBatchSize), cursor);
             const activities = [];
             for (const row of rows) {
                 if (privacy.permits(row, device, permit)) activities.push(row);
@@ -49,19 +50,36 @@ export function startActivitySyncWorker() {
                 return;
             }
 
-            try {
-                const reply = await syncActivitiesToServer(device, activities, signal);
+            // Advance even on omission so an unconfirmed prefix cannot starve later IDs.
+            cursor = rows.at(-1).id;
+            let delivered = 0;
+            async function send(batch) {
+                let outcomes;
+                try {
+                    outcomes = await syncActivitiesToServer(device, batch, signal);
+                } catch (error) {
+                    signal.throwIfAborted();
+                    if (error.status !== 413 || privacy.session(getFirstDevice())?.signal !== permit.signal) throw error;
+                    if (batch.length === 1) {
+                        applyReceipt(batch, new Map([[batch[0].uuid,"oversize"]]));
+                        return;
+                    }
+                    const mid = Math.ceil(batch.length / 2);
+                    await send(batch.slice(0,mid));
+                    await send(batch.slice(mid));
+                    return;
+                }
                 signal.throwIfAborted();
-
-                if (permit.signal.aborted) return;
-                recordReceipt(reply, activities);
-                markActivitiesSynced(activities.map((activity) => activity.id));
-
-                logger.info({
-                    msg: "Activity batch returned",
-                    count: activities.length,
-                });
+                if (privacy.session(getFirstDevice())?.signal !== permit.signal) throw Error("Authorization changed");
+                delivered += applyReceipt(batch, outcomes);
+            }
+            try {
+                await send(activities);
+                recordReceipt(delivered, activities.length);
+                logger.info({ msg:"Activity rows confirmed", count:delivered });
+                if (delivered !== activities.length) return { failed:true };
             } catch (err) {
+                recordReceipt(0, activities.length);
                 signal.throwIfAborted();
                 if (isStorageFailure(err)) capacity.failed(err);
                 if (err.status === 401 || err.status === 403) {
@@ -75,7 +93,7 @@ export function startActivitySyncWorker() {
                     status: err.status,
                 });
 
-                return { failed: true };
+                return { failed: true, retryAfterMs:err.retryAfterMs };
             }
         },
     });

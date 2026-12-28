@@ -59,13 +59,10 @@ test("matching batch evidence is distinct from health and partial or ambiguous r
     recordHeartbeat({success:true},true,2);
     recordHeartbeat({success:false},false,3);
     assert.equal(events.lastAuthorizedHeartbeatAt,2);
-    const batch = [{uuid:crypto.randomUUID()},{uuid:crypto.randomUUID()}];
-    recordReceipt({data:{activities:batch}},batch,4);
+    recordReceipt(2,2,4);
     assert.equal(events.lastAcceptedUploadAt,4);
-    for (const reply of [null,{}, {data:{activities:batch,deviceId:"other"}}, {success:false,data:{activities:batch}},
-        {data:{activities:batch.slice(1)}},{data:{activities:[batch[0],batch[0]]}},
-        {data:{activities:[batch[0],{...batch[1],accepted:false}]}}]) {
-        recordReceipt(reply,batch,5);
+    for (const count of [0,1]) {
+        recordReceipt(count,2,5);
         assert.equal(events.lastAcceptedUploadAt,4);
     }
     assert.ok(summarize({...live,...events},now).alerts.includes("receipt-unverified"));

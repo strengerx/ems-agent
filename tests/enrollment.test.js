@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -436,9 +437,10 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         const pending = count();
         assert.ok(pending > 0);
         let calls = 0;
-        axios.post = async (_, rows) => {
+        axios.post = async (_, {activities:rows,...header}) => {
             calls++;
-            return { data: { data: { activities: rows.map(({ uuid }) => ({ uuid })) } } };
+            return { data:{ ...header, results:rows.map(row => ({uuid:row.uuid,status:"accepted",
+                sha256:crypto.createHash("sha256").update(JSON.stringify(row)).digest("hex")})) } };
         };
         config.bulkEnabled = false;
         const disabled = startActivitySyncWorker();
@@ -482,6 +484,29 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         assert.match(privacyCommand("list"), /wait for authorization/);
     });
 
+    await t.test("receipt updates roll back on stale rows and scoped review never replays privacy holds", async () => {
+        const { applyReceipt, getUnsyncedActivities } = await load("repositories/activity.repository.js");
+        const ids = [crypto.randomUUID(),crypto.randomUUID()];
+        ids.forEach(enqueue);
+        const scope = grant();
+        const rows = getUnsyncedActivities(scope,2);
+        assert.deepEqual(rows.map(r => r.uuid),ids);
+        assert.equal(getUnsyncedActivities(scope,1,rows[0].id)[0].uuid,ids[1]);
+        assert.equal(getUnsyncedActivities(scope,1,rows[1].id)[0].uuid,ids[0]);
+        const confirmations = new Map(ids.map(id => [id,"accepted"]));
+        assert.throws(() => applyReceipt([rows[0],{...rows[1],duration:999}],confirmations),/Queue changed/);
+        assert.equal(getUnsyncedActivities(scope,2).length,2);
+        applyReceipt(rows,new Map([[ids[0],"invalid"],[ids[1],"oversize"]]));
+        assert.match(privacyCommand("replay " + rows[0].id),/review REVISION/);
+        grant(true);
+        assert.match(privacyCommand("replay " + rows[0].id),/Queued/);
+        for (const row of rows) {
+            assert.ok(JSON.parse(privacyCommand("delete " + row.id)).pendingHeld);
+            assert.equal(privacyCommand("replay " + row.id),"Not replayable.");
+        }
+        assert.equal(getUnsyncedActivities(scope,2).length,0);
+    });
+
     await t.test("bulk omits legacy, held, excluded and titled events", async () => {
         for (const column of ["app_name","window_title"]) {
             const uuid = crypto.randomUUID();
@@ -492,7 +517,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         const allowed = crypto.randomUUID();
         enqueue(allowed);
         let sent;
-        axios.post = async (_, body) => { sent = body; return { data: {} }; };
+        axios.post = async (_, body) => { sent = body.activities; return { data: {} }; };
         const worker = startActivitySyncWorker();
         await new Promise(resolve => setImmediate(resolve));
         await worker.stop();

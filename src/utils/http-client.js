@@ -88,6 +88,7 @@ export async function postWithRetry(url, payload, options = {}) {
         try {
             const requestOptions = {
                 signal: options.signal,
+                maxContentLength: options.maxContentLength ?? -1,
                 timeout: options.timeout ?? 10_000,
                 httpAgent,
                 httpsAgent,
@@ -133,6 +134,11 @@ export async function postWithRetry(url, payload, options = {}) {
     const code = lastError?.response?.data?.code;
     const error = new Error("EMS request failed");
     error.status = status;
+    const retry = lastError?.response?.headers?.["retry-after"];
+    if (retry && (status === 429 || status === 503)) {
+        const ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+        if (ms > 0) error.retryAfterMs = Math.min(ms, 2147483647);
+    }
     error.transient = isRetryable(lastError);
     error.revoked = [401, 403].includes(status) &&
         ["ERR_AUTH_REVOKED", "ERR_DEVICE_REVOKED", "DEVICE_REVOKED"].includes(code);

@@ -1,5 +1,7 @@
 # Phase 10 - Regression and integration evidence
 
+> Follow-up: the [Phase 05 receipt fix](PHASE-05.md) passed a later Windows baseline and isolated MongoDB staging. Failures below describe the original run, not the updated endpoint.
+
 **Release decision: HOLD.** The automated checks qualify a source build in a synthetic lab. They do not approve monitoring, establish server durability or qualify a signed installer.
 
 ## Run and interpret

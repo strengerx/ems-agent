@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) | [Original audit](AUDIT.md) | [Implementation plan](IMPLEMENTATION-PLAN.md)
 
-**Rollout: HOLD.** Phase numbers follow the audit, not completion order. Phase 05 delivery receipts remain unresolved. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
+**Rollout: HOLD.** Phase numbers follow the audit, not completion order. Phase 05 passed local staging; shared staging and independent review are outstanding. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
 
 | Phase | Topic |
 |---|---|
@@ -11,7 +11,7 @@
 | 02 | [Windows idle and session detection](phases/PHASE-02.md) |
 | 03 | [Observed activity and recovery](phases/PHASE-03.md) |
 | 04 | [Windows build portability](phases/PHASE-04.md) |
-| 05 | [Delivery contract and retries - open](IMPLEMENTATION-PLAN.md#phase-05--verify-delivery-and-retry-semantics-with-the-server) |
+| 05 | [Delivery receipts and signed local staging](phases/PHASE-05.md) |
 | 06 | [SQLite migration, retention and restore](phases/PHASE-06.md) |
 | 07 | [Worker supervision and shutdown](phases/PHASE-07.md) |
 | 08 | [Offline storage limits](phases/PHASE-08.md) |

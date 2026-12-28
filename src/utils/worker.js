@@ -53,6 +53,7 @@ export function startWorker({ name, interval, task, jitter = 0, startupJitter = 
             status.nextDelayMs = result?.failed
                 ? Math.min(maxBackoff, interval * 2 ** Math.min(31, status.failureCount) + Math.random() * jitter)
                 : Math.max(0, period - status.lastDuration) + Math.random() * jitter;
+            if (result?.retryAfterMs) status.nextDelayMs = Math.max(status.nextDelayMs, result.retryAfterMs);
             await wait(status.nextDelayMs);
         }
         status.state = "stopped";

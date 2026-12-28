@@ -13,7 +13,7 @@ const notice = [
     "The configured EMS service receives activity only when bulk delivery is enabled.",
     "Local synced retention: " + config.retention.activityRetentionDays + " days; pending and held rows stay for review.",
     "Contact the privacy owner for server and backup retention, access, correction or deletion.",
-    "Commands: status | join REVISION | decline | pause | resume | review REVISION | list [page] | correct ID | delete ID",
+    "Commands: status | join REVISION | decline | pause | resume | review REVISION | list [page] | correct ID | delete ID | replay ID",
 ].join("\n");
 
 function describe() {
@@ -35,7 +35,7 @@ export function privacyCommand(line) {
     if (verb === "pause") privacy.pause();
     else if (verb === "resume") privacy.resume();
     else if (verb === "decline") privacy.decline();
-    else if (["list","correct","delete"].includes(verb)) {
+    else if (["list","correct","delete","replay"].includes(verb)) {
         const device = getFirstDevice();
         const review = privacy.session(device, true);
         if (!review) return "Enter review REVISION and wait for authorization. Review does not enable collection.";
@@ -54,10 +54,19 @@ export function privacyCommand(line) {
         const row = db.prepare("SELECT uuid FROM activities WHERE id=? AND device_id=? AND policy_id=?")
             .get(Number(arg), device.device_id, review.scope);
         if (!row || !/^[a-f0-9-]{36}$/i.test(row.uuid)) return "Record unavailable in this review scope.";
+        if (verb === "replay") {
+            // Only delivery quarantines in this authorized review scope; never release privacy holds.
+            const result = db.prepare(`UPDATE activities SET sync_status=0,quarantine_reason=NULL
+                WHERE id=? AND policy_id=? AND device_id=? AND sync_status=2
+                AND quarantine_reason IN ('delivery-invalid','delivery-oversize')`)
+                .run(Number(arg),review.scope,device.device_id);
+            return result.changes ? "Queued for revalidation after participation resumes." : "Not replayable.";
+        }
         // Hold unsent events. Never silently alter a delivered record or
         // promise remote deletion without the server and backup custodians.
         const result = db.prepare(`UPDATE activities SET sync_status=2,quarantine_reason=?
-            WHERE id=? AND policy_id=? AND sync_status=0 AND ended_at IS NOT NULL`)
+            WHERE id=? AND policy_id=? AND ended_at IS NOT NULL
+            AND (sync_status=0 OR (sync_status=2 AND quarantine_reason IN ('delivery-invalid','delivery-oversize')))`)
             .run("privacy-" + verb, Number(arg), review.scope);
         return JSON.stringify({ request: verb, event: row.uuid, pendingHeld: result.changes === 1,
             next: "Give this reference to the privacy owner. Nothing was transmitted, corrected or deleted." });

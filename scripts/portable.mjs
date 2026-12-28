@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { suitePassed } from "./phase00/reporter.mjs";
 
-const files = ["config", "fleet", "release", "operations", "performance", "privacy", "evidence", "portability", "http-client", "retention-and-network"]
+const files = ["config", "fleet", "receipt", "release", "operations", "performance", "privacy", "evidence", "portability", "http-client", "retention-and-network"]
     .map(name => name + ".test.js");
 const report = {
     suite:"portable", platform:process.platform, node:process.version, status:"incomplete",
