@@ -34,6 +34,13 @@ Neither command contacts EMS or measures staging capacity. See the
 
 ## Quick start (isolated Windows lab only)
 
+`npm run dev` uses the project-local Node 24.24.0 watcher without changing system Node.
+Run `.\scripts\windows.ps1 install` first if dependencies are missing or built for another Node version.
+If a legacy database or nonempty WAL is present, the watcher announces **isolated dev**:
+each restart uses a fresh temporary database, ignores checkout credentials and disables
+enrollment and bulk delivery. An enrollment-pending warning is expected in that mode.
+Normal startup still requires legacy storage reconciliation.
+
 Use Windows x64 and Node 24.24.0 with matching native dependencies. For a new lab only, use the
 loopback example and synthetic credentials. Never overwrite a provisioned
 environment or point a test at an existing agent database. See the

@@ -1,6 +1,6 @@
 # Use the pinned toolchain without changing the system-wide Node installation.
 param(
-    [ValidateSet('install', 'test', 'build', 'check', 'audit', 'baseline', 'performance', 'soak')]
+    [ValidateSet('install', 'dev', 'test', 'build', 'check', 'audit', 'baseline', 'performance', 'soak')]
     [string]$Task = 'test'
 )
 $ErrorActionPreference = 'Stop'
@@ -22,6 +22,18 @@ try {
     $env:npm_execpath = $npm
     switch ($Task) {
         'install'  { & $runtime $npm ci }
+        'dev' {
+            Write-Host "EMS dev: Windows x64 Node $version (project-local)"
+            # Choose the mode once. A file change must never switch a lab watcher
+            # to the checkout's enrollment credentials.
+            $legacy = @('agent.db','agent.db-wal','src/agent.db','src/agent.db-wal') |
+                Where-Object { (Test-Path -LiteralPath $_) -and (Get-Item -LiteralPath $_).Length -gt 0 }
+            if ($legacy) {
+                & $runtime scripts/dev.mjs
+            } else {
+                & $runtime --watch index.js
+            }
+        }
         'test'     { & $runtime --test 'tests/*.test.js' }
         'build'    { & $runtime scripts/build.js }
         'check'    { & $runtime index.js --check }
