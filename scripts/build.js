@@ -44,7 +44,7 @@ async function run() {
         fs.copyFileSync(path.join(rootDir, file), path.join(outDir, file));
     }
     // Do not copy developer-specific endpoints or credentials into releases.
-    const template = "NODE_ENV=production\nEMS_ALLOWED_ORIGINS=\nE_TOKEN=\n" +
+    const template = "NODE_ENV=production\nEMS_ALLOWED_ORIGINS=\nE_TOKEN=\nACTIVITY_SEGMENT_MS=900000\n" +
         "DEVICE_REGISTER_URL=\nDEVICE_HEARTBEAT_URL=\nDEVICE_ACTIVITY_SYNC_URL=\n";
     fs.writeFileSync(path.join(outDir, ".env.example"), template);
 

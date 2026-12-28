@@ -4,7 +4,7 @@ import { schema } from "./schema.js";
 import { checkIntegrity, createSnapshot } from "./snapshot.js";
 import { inventoryFrom } from "../services/inventory.js";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const pragma = (db, name) => db.pragma(name, { simple: true });
 const hasColumn = (db, table, name) =>
     db.pragma("table_info(" + table + ")").some(column => column.name === name);
@@ -67,7 +67,8 @@ function upgradeActivities(db) {
     for (const [table, field] of [["activities","started_at"], ["activities","ended_at"],
         ["activities","created_at"], ["system_snapshots","created_at"]]) {
         db.exec(`UPDATE ${table} SET ${field}=strftime('%Y-%m-%dT%H:%M:%fZ', ${field})
-            WHERE ${field} IS NOT NULL AND julianday(${field}) IS NOT NULL`);
+            WHERE ${field} IS NOT NULL AND julianday(${field}) IS NOT NULL
+            ${table === "activities" ? "AND sync_status IS NOT 1" : ""}`);
     }
     db.function("valid_activity_uuid", value =>
         Number(typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)));
@@ -77,7 +78,7 @@ function upgradeActivities(db) {
             WHEN NOT EXISTS (SELECT 1 FROM device WHERE device.device_id=activities.device_id) THEN 'identity'
             WHEN NOT valid_activity_uuid(uuid) THEN 'uuid'
             WHEN julianday(started_at) IS NULL OR (ended_at IS NOT NULL AND
-                (julianday(ended_at) IS NULL OR julianday(ended_at)<julianday(started_at))) OR typeof(duration)<>'integer' OR duration<0 THEN 'time'
+                (julianday(ended_at) IS NULL OR julianday(ended_at)<julianday(started_at))) OR typeof(duration) NOT IN ('integer','real') OR duration<0 THEN 'time'
             WHEN sync_status IS NULL OR sync_status NOT IN (0,1,2) THEN 'status'
             ELSE quarantine_reason END
         WHERE sync_status IS NOT 1;
@@ -85,7 +86,7 @@ function upgradeActivities(db) {
     `);
 }
 
-function migrate(db) {
+function migrate(db, needsLegacyUpgrade) {
     db.exec(schema);
     for (const [table, field, type] of [
         ["activities", "uuid", "TEXT"], ["activities", "last_observed_at", "TEXT"],
@@ -94,8 +95,10 @@ function migrate(db) {
     ]) {
         if (!hasColumn(db, table, field)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${field} ${type}`);
     }
-    upgradeInventory(db);
-    upgradeActivities(db);
+    if (needsLegacyUpgrade) {
+        upgradeInventory(db);
+        upgradeActivities(db);
+    }
     checkIntegrity(db);
     db.pragma("user_version = " + SCHEMA_VERSION);
 }
@@ -107,15 +110,16 @@ export function runMigrations(db, dbPath, backupsDir) {
     if (version > SCHEMA_VERSION) throw new Error("Database requires a newer agent");
     const fresh = !db.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get();
     const uuidGuards = db.prepare("SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND tbl_name='activities' AND name IN ('require_uuid_INSERT','require_uuid_UPDATE')").pluck().get();
-    if (version === SCHEMA_VERSION && uuidGuards === 2 && uniqueUuid(db) && hasColumn(db, "device", "secret") &&
+    const legacyReady = version >= 1 && uuidGuards === 2 && uniqueUuid(db) && hasColumn(db, "device", "secret") &&
         hasColumn(db, "activities", "last_observed_at") && hasColumn(db, "activities", "quarantine_reason") &&
-        hasColumn(db, "system_snapshots", "sync_status") && hasColumn(db, "maintenance_schedule", "task")) return;
+        hasColumn(db, "system_snapshots", "sync_status") && hasColumn(db, "maintenance_schedule", "task");
+    if (version === SCHEMA_VERSION && legacyReady && hasColumn(db, "activity_gaps", "missed_ms")) return;
 
     // Snapshot before DDL, redaction, journal-mode changes or UUID assignment.
     const before = fresh ? null : createSnapshot(db, backupsDir);
     db.transaction(() => {
         if (pragma(db, "data_version") !== generation) throw new Error("Concurrent writes during migration");
-        migrate(db);
+        migrate(db, !legacyReady);
     }).immediate();
     // There is nothing to recover before a first install. Capture its initialized schema instead.
     return before ?? createSnapshot(db, backupsDir);

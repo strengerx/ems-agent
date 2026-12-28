@@ -11,7 +11,7 @@ export const schema = `
 
         started_at DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
         ended_at DATETIME,
-        duration INTEGER NOT NULL DEFAULT 0,
+        duration REAL NOT NULL DEFAULT 0,
 
         sync_status INTEGER NOT NULL DEFAULT 0,
 
@@ -20,6 +20,18 @@ export const schema = `
 
     CREATE INDEX IF NOT EXISTS idx_activities_sync_pending
         ON activities (sync_status, ended_at, started_at);
+
+    CREATE INDEX IF NOT EXISTS idx_activity_device_end ON activities(device_id, ended_at);
+
+    -- Local uncertainty only: no app identity, title or outbound queue state.
+    CREATE TABLE IF NOT EXISTS activity_gaps (
+        id INTEGER PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL,
+        missed_ms INTEGER NOT NULL CHECK (missed_ms >= 0),
+        reason TEXT NOT NULL,
+        CHECK (ended_at >= started_at)
+    );
 
     CREATE TABLE IF NOT EXISTS device (
         id INTEGER PRIMARY KEY CHECK (id = 1),

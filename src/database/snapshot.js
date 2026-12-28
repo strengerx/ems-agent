@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 
-const tables = ["activities", "device", "system_info", "system_snapshots", "maintenance_schedule"];
+const tables = ["activities", "activity_gaps", "device", "system_info", "system_snapshots", "maintenance_schedule"];
 export const backupName = /^agent\.db\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9-]{36}\.bak$/;
 
 export function checkIntegrity(db) {

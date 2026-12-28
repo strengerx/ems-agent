@@ -93,9 +93,14 @@ try {
     const inventory = db.prepare("SELECT payload FROM system_info").pluck().get();
     assert.ok(inventory);
     check("inventoryContainsCanary", inventory.includes(canary), false);
+    // A missing checkpoint now quarantines legacy rows. Use two confirmed
+    // intervals for the separate delivery probe, not uncertain crash records.
     insert.run(randomUUID());
     insert.run(randomUUID());
+    db.exec("UPDATE activities SET last_observed_at=datetime(started_at,'+20 seconds')");
     closeDanglingActivities();
+    check("confirmedSeconds", db.prepare("SELECT min(duration) FROM activities").pluck().get(), 20);
+    check("repeatRecoveryChanges", closeDanglingActivities().changes, 0);
     const sync = startActivitySyncWorker();
     // Receipt creation happens on the server, before the client has applied
     // the response. Stopping then would test cancellation, not delivery.

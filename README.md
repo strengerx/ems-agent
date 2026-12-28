@@ -52,6 +52,7 @@ tests/                        node:test scaffold
 2. **Activity collector** (every 2s) checks the agent's own Windows session
    before and after foreground sampling. Only an enrolled, unlocked, active
    session can record foreground activity. See [Phase 02](PHASE-02.md).
+   Each confirmed sample checkpoints the [activity timeline](PHASE-03.md).
 3. **Heartbeat** (every 10s) reports machine health independently of session
    availability. It omits stale foreground data, process IDs and paths.
 4. **Activity sync** (every 30s) — batches up to 100 unsynced, completed
@@ -74,11 +75,9 @@ tests/                        node:test scaffold
 **Bug fixes:**
 - `response?.data?.data._id` would throw if `data.data` was ever undefined
   (only the first `?.` was optional-chained). Fixed to `data?.data?._id`.
-- An activity left open when the agent crashed or was killed stayed open
-  forever — the "currently open" activity only existed in an in-memory
-  variable, so nothing ever closed it on the next run. V2 closes any
-  dangling open activity at startup, and also closes the in-flight activity
-  during graceful shutdown.
+- Startup recovers open pending rows at their last confirmed observation.
+  Missing or invalid checkpoints receive zero credit and are held for review.
+  Clock changes and gaps over four seconds break continuity.
 - Activity sync payloads sent a `syncStatus` field that was hardcoded to
   "unsynced" on every request, including ones that just succeeded —
   meaningless data now removed from the payload.
@@ -117,6 +116,7 @@ See `.env.example`. All variables the code reads:
 | `DEVICE_REGISTER_URL` | registration endpoint | `http://localhost:3000/api/devices/register` |
 | `DEVICE_HEARTBEAT_URL` | heartbeat endpoint | `http://localhost:3000/api/devices/heartbeat` |
 | `DEVICE_ACTIVITY_SYNC_URL` | activity bulk-sync endpoint | `http://localhost:3000/api/activities/bulk` |
+| `ACTIVITY_SEGMENT_MS` | Maximum foreground segment length in ms (1,000 to 2,147,483,647) | 900000 |
 | `AGENT_VERSION` | reported to server | `package.json` version |
 
 ## Scripts

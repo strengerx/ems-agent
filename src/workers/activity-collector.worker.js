@@ -2,7 +2,7 @@ import config from "../config/index.js";
 import { startWorker } from "../utils/worker.js";
 import { getWindowActivity } from "../collectors/activity.collector.js";
 import { getFirstDevice } from "../repositories/device.repository.js";
-import { addActivity, closeActivity, finishObserved } from "../repositories/activity.repository.js";
+import { createActivityTimeline } from "../repositories/activity.repository.js";
 import { setCurrentActivity } from "../state/activity.state.js";
 import { attachSession, createSessionMonitor, sampleClock } from "../state/session.js";
 import { RegistrationStatus } from "../constants/status.constants.js";
@@ -10,17 +10,19 @@ import { RegistrationStatus } from "../constants/status.constants.js";
 const enrolled = () => getFirstDevice()?.registered === RegistrationStatus.REGISTERED;
 
 export function startActivityCollector(readActivity = getWindowActivity, sources) {
-    let observed, lastActivity, lastActivityId, interrupted = false;
+    let interrupted = false;
     const interval = config.timings.activityPollIntervalMs;
     const clock = sampleClock(interval);
+    const timeline = createActivityTimeline({
+        segmentMs: config.timings.activitySegmentIntervalMs, maxGapMs: 2 * interval,
+    });
     function invalidate() {
         setCurrentActivity(null);
         interrupted = true;
     }
     function finish() {
         invalidate();
-        if (lastActivityId) finishObserved(lastActivityId, observed);
-        lastActivityId = lastActivity = null;
+        timeline.interrupt();
         interrupted = false;
     }
     const monitor = createSessionMonitor(invalidate, sources);
@@ -28,7 +30,7 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
     const worker = startWorker({
         name: "Activity Collector", interval,
         task: async signal => {
-            if (clock.tick()) invalidate();
+            clock.tick();
             if (!enrolled()) return finish();
             const before = monitor.read();
             if (interrupted) finish();
@@ -41,16 +43,13 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
             if (elapsed < 0 || elapsed > 2 * interval || !activity || !enrolled() || after.state !== "active" ||
                 before.generation !== after.generation) return finish();
 
-            const changed = !lastActivity || ["title","app","path","pid"].some(key =>
-                activity[key] !== lastActivity[key]);
-            if (changed) {
-                if (lastActivityId) closeActivity(lastActivityId);
-                const result = addActivity(getFirstDevice().device_id, activity.app ?? null, activity.title ?? null);
-                lastActivityId = result.lastInsertRowid;
-                lastActivity = activity;
+            try {
+                const sample = timeline.observe(getFirstDevice().device_id, activity);
+                setCurrentActivity(activity, sample);
+            } catch (error) {
+                invalidate();
+                throw error;
             }
-            observed = new Date().toISOString();
-            setCurrentActivity(activity);
         },
     });
 

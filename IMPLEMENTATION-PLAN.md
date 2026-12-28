@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. Phases 03, 05 and 08–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. Phases 05 and 08–15 remain open.
 
 ## How to execute the plan
 
@@ -69,10 +69,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Change:** [activity repository](src/repositories/activity.repository.js), [live state](src/state/activity.state.js), [startup](src/app.js).
 
-- [ ] Persist a last-confirmed observation checkpoint. Use monotonic elapsed time during a run and UTC timestamps for exchange. Use one precision and one identity rule for live and stored state. Keep process identifiers local and transient.
-- [ ] Close and open intervals in one transaction. Break continuity on a backward clock jump or a gap longer than the proposed four seconds at default sampling. Record the missing span as unknown, not idle or work. Tune the threshold against traces.
-- [ ] On restart, close at the last durable observation, never restart time. Give a legacy open row without a checkpoint zero confirmed duration and flag uncertainty. Do not silently rewrite previously reported history.
-- [ ] Split long sessions at a configurable boundary so an unchanged foreground app does not hide hours of pending history. Avoid overlap, negative durations and cumulative whole-second truncation.
+- [x] Persist a last-confirmed observation checkpoint. Use monotonic elapsed time during a run and UTC timestamps for exchange. Use one precision and one identity rule for live and stored state. Keep process identifiers local and transient.
+- [x] Close and open intervals in one transaction. Break continuity on a backward clock jump or a gap longer than the proposed four seconds at default sampling. Record the missing span as unknown, not idle or work. Tune the threshold against traces.
+- [x] On restart, close at the last durable observation, never restart time. Give a legacy open row without a checkpoint zero confirmed duration and flag uncertainty. Do not silently rewrite previously reported history.
+- [x] Split long sessions at a configurable boundary so an unchanged foreground app does not hide hours of pending history. Avoid overlap, negative durations and cumulative whole-second truncation.
+
+**Local evidence:** [Timeline tests and remaining gates](PHASE-03.md).
 
 **Exit evidence:** After a simulated 12-hour outage, recover 0 seconds without a checkpoint and 20 seconds with a 20-second checkpoint. A second recovery changes nothing. Force-terminate the process, test short switches, midnight, clock changes and resume; quantify missed time separately from credited time.
 

@@ -5,6 +5,8 @@ import { purgeSyncedActivitiesOlderThan, purgeSyncedSnapshotsOlderThan } from ".
 export function runRetentionSweep(db, now = Date.now()) {
     const cutoff = days => new Date(now - days * 86400000).toISOString();
     return db.transaction(() => ({
+        gapsResult: db.prepare("DELETE FROM activity_gaps WHERE ended_at < ?")
+            .run(cutoff(config.retention.activityRetentionDays)),
         activitiesResult: purgeSyncedActivitiesOlderThan(db, cutoff(config.retention.activityRetentionDays)),
         snapshotsResult: purgeSyncedSnapshotsOlderThan(db, cutoff(config.retention.snapshotRetentionDays)),
     }))();

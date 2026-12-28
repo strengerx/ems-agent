@@ -1,26 +1,19 @@
 let currentActivity = null;
 let sampledAt;
 
-export const setCurrentActivity = (activity) => {
-    if (!activity) {
+// The committed timeline owns window identity and segment boundaries.
+export function setCurrentActivity(activity, sample) {
+    if (!activity || !sample) {
         currentActivity = null;
         return;
     }
-    sampledAt = Date.now();
-    const same =
-        currentActivity &&
-        currentActivity.appName === activity.app &&
-        currentActivity.windowTitle === activity.title &&
-        currentActivity.path === activity.path && currentActivity.pid === activity.pid;
-
+    sampledAt = sample.observedAt;
     currentActivity = {
         appName: activity.app,
         windowTitle: activity.title,
-        path: activity.path,
-        pid: activity.pid,
-        startedAt: same ? currentActivity.startedAt : Date.now(),
+        startedAt: sample.startedAt,
     };
-};
+}
 
 export function getCurrentActivity(maxAgeMs = Infinity) {
     const age = Date.now() - sampledAt;
