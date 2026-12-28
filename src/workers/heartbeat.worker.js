@@ -1,3 +1,4 @@
+import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import config from "../config/index.js";
 import logger from "../utils/logger.js";
@@ -9,7 +10,7 @@ import {
     sendDeviceHeartbeat,
 } from "../services/device.service.js";
 
-export function startHeartbeatWorker() {
+export function startHeartbeatWorker(build = buildHeartbeatDetails) {
     return startWorker({
         name: "Heartbeat Service",
         interval: config.timings.heartbeatIntervalMs,
@@ -26,17 +27,27 @@ export function startHeartbeatWorker() {
                 return;
             }
 
+            let ticket;
             try {
-                const details = await buildHeartbeatDetails();
+                ticket = privacy.request();
+                const details = await build();
                 signal.throwIfAborted();
                 details.storage = { ...capacity.health(), bulkEnabled: config.bulkEnabled };
-                if (details.storage.paused) details.activity = null;
-                await sendDeviceHeartbeat(device, details, signal);
+                if (ticket) details.activityPolicy = { revision: ticket.revision, hash: ticket.hash };
+                const reply = await sendDeviceHeartbeat(device, details, signal);
+                if (reply?.revoked === true || reply?.activityAuthorization?.revoked === true) {
+                    privacy.disconnect();
+                    blockEnrollment(device, true);
+                    return { stop: true, failed: true, state: "revoked" };
+                }
+                privacy.authorize(ticket, reply, getFirstDevice());
 
                 logger.debug({ msg: "Heartbeat sent" });
             } catch (err) {
+                privacy.fail(ticket);
                 signal.throwIfAborted();
                 if (err.status === 401 || err.status === 403) {
+                    privacy.disconnect();
                     blockEnrollment(device, err.revoked);
                     logger.error({ msg: "Heartbeat authorization denied; issuer review required", status: err.status });
                     return { stop: true, failed: true, state: err.revoked ? "revoked" : "repair" };

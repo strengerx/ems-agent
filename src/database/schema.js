@@ -4,6 +4,7 @@ export const schema = `
         device_id TEXT NOT NULL,
         app_name TEXT,
         window_title TEXT,
+        policy_id TEXT,
 
         uuid TEXT NOT NULL,
         last_observed_at TEXT,

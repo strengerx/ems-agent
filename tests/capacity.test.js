@@ -90,12 +90,12 @@ test("data volume boundary, failed measurement, WAL and restricted footprint rep
 
 test("byte budget counts UTF-8 and quarantine; rejected switches roll back counters and preserve checkpoints", t => {
     const { db, storage, volume, timeline } = fixture(t, 2048);
-    const first = { app: "editor", title: "a" };
+    const first = { app: "editor", scope: "a" };
     timeline.observe("lab", first, base, 0);
     timeline.observe("lab", first, base+2000, 2000);
     const initial = storage.check().queueBytes;
     assert.equal(initial,458);
-    assert.throws(() => timeline.observe("lab", {title:"\u20ac".repeat(550)},base+4000,4000), error => {
+    assert.throws(() => timeline.observe("lab", {app:"\u20ac".repeat(550)},base+4000,4000), error => {
         assert.equal(storage.failed(error).reason,"bytes");
         return true;
     });
@@ -107,7 +107,7 @@ test("byte budget counts UTF-8 and quarantine; rejected switches roll back count
     timeline.observe("lab",first,base+40000,40000);
     assert.deepEqual(db.prepare("SELECT reason,missed_ms FROM activity_gaps").get(),{reason:"pressure",missed_ms:38000});
     db.exec("UPDATE activities SET sync_status=2, window_title=zeroblob(800) WHERE id=1");
-    assert.equal(storage.check().queueBytes, initial*2+799);
+    assert.equal(storage.check().queueBytes, initial*2+800);
     db.exec("UPDATE activities SET window_title=zeroblob(1300) WHERE id=1");
     assert.equal(storage.check().reason,"bytes");
     db.exec("UPDATE activities SET sync_status=1 WHERE id=2");
@@ -121,7 +121,7 @@ test("SQLite page quota fails mid-write, no pending data is lost, then capture r
     timeline.observe("lab",{app:"a"},base,0);
     const pages = db.pragma("page_count",{simple:true});
     db.pragma("max_page_count=" + pages);
-    assert.throws(() => timeline.observe("lab",{title:"x".repeat(64000)},base+2000,2000), error => {
+    assert.throws(() => timeline.observe("lab",{app:"x".repeat(64000)},base+2000,2000), error => {
         assert.equal(error.code,"SQLITE_FULL");
         assert.equal(storage.failed(error).reason,"write-error");
         return true;
@@ -143,7 +143,7 @@ test("accelerated outage: one switch per two seconds until row cap, then simulat
     const started = base - 20000000;
     for (let i=0;i<10000;i++) {
         const stamp = started + i * 2000;
-        timeline.observe("lab",{title:String(i)},stamp,i*2000);
+        timeline.observe("lab",{app:String(i)},stamp,i*2000);
     }
     assert.equal(storage.check().reason,"rows");
     timeline.interrupt("pressure");
@@ -186,13 +186,13 @@ test("24 simulated hours at two-second polling and one switch per 30 seconds fit
     const device = "a".repeat(36);
     for (let i=0; i<=43200; i++) {
         const stamp = i * 2000;
-        timeline.observe(device, { app:"fixture-editor.exe", title:"a".repeat(256), pid:Math.floor(i/15) },
+        timeline.observe(device, { app:"fixture-editor.exe", scope:"a".repeat(64), pid:Math.floor(i/15) },
             base + stamp, stamp);
     }
     timeline.interrupt();
     const status = storage.check();
     assert.equal(status.paused,false);
     assert.equal(status.queueRows,2881);
-    assert.equal(status.queueBytes,2881 * 758);
+    assert.equal(status.queueBytes,2881 * 566);
     assert.equal(db.prepare("SELECT sum(duration) FROM activities").pluck().get(),86400);
 });

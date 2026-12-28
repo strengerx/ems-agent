@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 const iso = ms => new Date(ms).toISOString();
-const sameWindow = (a, b) => ["app", "title", "path", "pid"].every(key => a[key] === b[key]);
+const sameWindow = (a, b) => ["app", "scope", "pid"].every(key => a[key] === b[key]);
 
 function gapWriter(db) {
     const insert = db.prepare(`INSERT INTO activity_gaps(started_at,ended_at,missed_ms,reason)
@@ -50,7 +50,7 @@ export function createTimeline(db, { segmentMs, maxGapMs, admit }) {
     if (!Number.isSafeInteger(segmentMs) || segmentMs < 1000 ||
         !Number.isSafeInteger(maxGapMs) || maxGapMs < 1) throw Error("Invalid timeline settings");
     const insert = db.prepare(`INSERT INTO activities
-        (device_id, app_name, window_title, uuid, started_at, created_at, last_observed_at)
+        (device_id, app_name, policy_id, uuid, started_at, created_at, last_observed_at)
         VALUES (?, ?, ?, ?, @time, @time, @time)`);
     const update = db.prepare(`UPDATE activities SET last_observed_at=?, duration=?, ended_at=?
         WHERE id=? AND ended_at IS NULL AND sync_status=0`);
@@ -62,7 +62,7 @@ export function createTimeline(db, { segmentMs, maxGapMs, admit }) {
 
     function open(device, activity, at) {
         admit?.(device, activity);
-        const { lastInsertRowid } = insert.run(device, activity.app ?? null, activity.title ?? null,
+        const { lastInsertRowid } = insert.run(device, activity.app ?? null, activity.scope ?? null,
             randomUUID(), { time: iso(at) });
         return { id: lastInsertRowid, start: at, device, activity };
     }

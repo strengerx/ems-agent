@@ -1,8 +1,10 @@
 # EMS Agent (V2)
 
-Background agent that runs on an endpoint device, tracks active-window
-activity locally, and syncs it with an EMS server. Also registers the
-device with the server and sends periodic heartbeats with basic system info.
+Windows lab agent for machine health and optional foreground app observation.
+**Activity is off by default.** An interactive participant, valid local policy
+and fresh server authorization are required. See [Phase 09](PHASE-09.md)
+for the notice, controls, policy example and server changes. Do not use
+foreground observations as attendance or proof of work.
 
 ## Quick start (isolated Windows lab only)
 
@@ -51,10 +53,10 @@ tests/                        node:test scaffold
    the enrolling Windows user. Blocked devices do not automatically re-enroll.
 2. **Activity collector** (every 2s) checks the agent's own Windows session
    before and after foreground sampling. Only an enrolled, unlocked, active
-   session can record foreground activity. See [Phase 02](PHASE-02.md).
+   session with current participation and authorization can record an allowed app name. See [Phase 02](PHASE-02.md).
    Each confirmed sample checkpoints the [activity timeline](PHASE-03.md).
 3. **Heartbeat** (every 10s) reports machine health independently of session
-   availability. It omits stale foreground data, process IDs and paths.
+   availability. It carries no foreground or idle data. Participating clients request a short-lived grant.
 4. **Activity sync** is disabled by default pending receipt verification.
    Only isolated fixtures should opt in. [Storage protection](PHASE-08.md)
    pauses collection at the row, byte or free-space threshold. Heartbeats
@@ -88,9 +90,9 @@ tests/                        node:test scaffold
   `better-sqlite3` stay external and ship via `node_modules`, same as before).
 
 **Resilience:**
-- All outbound HTTP calls (register/heartbeat/sync) now retry with
+- Registration and sync retry with
   exponential backoff on network errors, 429s, and 5xx responses
-  (`src/utils/http-client.js`).
+  (`src/utils/http-client.js`). Heartbeat uses one attempt per worker cycle; failure cancels activity authorization.
 - [Worker supervision](PHASE-07.md) limits each data root to one active agent,
   cancels network retries and gives graceful shutdown a 15-second deadline.
 - Config is centralized and validated at startup (`src/config/index.js`)

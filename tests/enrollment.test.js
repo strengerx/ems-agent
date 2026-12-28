@@ -132,6 +132,28 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
     const { protectText } = await load("services/dpapi.service.js");
     const { startRegistrationWorker } = await load("workers/registration.worker.js");
     const { startActivitySyncWorker } = await load("workers/activity-sync.worker.js");
+    const { privacy } = await load("privacy/runtime.js");
+    const { privacyCommand } = await load("privacy/console.js");
+    const policy = {
+        revision:"test1", expiresAt:new Date(Date.now()+86400000).toISOString(),
+        days:[0,1,2,3,4,5,6], startMinute:0, endMinute:1440,
+        apps:["fixture","lab","pressure-fixture","excluded.exe"], exclude:["excluded.exe"],
+    };
+    fs.writeFileSync(path.join(dataDir, "privacy-policy.json"), JSON.stringify(policy));
+    function grant(review = false) {
+        privacyCommand((review ? "review " : "join ") + policy.revision);
+        const ticket = privacy.request();
+        assert.ok(privacy.authorize(ticket, {success:true,activityAuthorization:{
+            authorized:true, serverId:"server-id", subjectId:"participant", policyHash:ticket.hash,
+            expiresAt:new Date(Date.now()+30000).toISOString(),
+        }}, getFirstDevice()));
+        return privacy.session(getFirstDevice(),review).scope;
+    }
+    function enqueue(uuid) {
+        const time = new Date().toISOString();
+        db.prepare("INSERT INTO activities(device_id,uuid,app_name,started_at,ended_at,policy_id) VALUES ('fixture',?,'lab',?,?,?)")
+            .run(uuid,time,time,grant());
+    }
     const { RegistrationStatus: state } = await load("constants/status.constants.js");
     const payload = { deviceId: "fixture", hostname: "lab", enrollmentToken: canary,
         cpu: { brand: "fixture", token: canary }, disks: [{ size: 12, path: canary }] };
@@ -165,7 +187,12 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
     });
 
     await t.test("inventory failure rolls back device credentials", async () => {
-        axios.post = async () => reply;
+        axios.post = async (_, { enrollmentToken, ...body }) => {
+            assert.equal(enrollmentToken,canary);
+            assert.ok(!JSON.stringify(body).includes(canary));
+            assert.equal(body.hostname,undefined);
+            return reply;
+        };
         db.exec("CREATE TRIGGER reject_inventory BEFORE INSERT ON system_info BEGIN SELECT RAISE(ABORT,'fixture'); END");
         await assert.rejects(registerDeviceToServer(payload), /fixture/);
         db.exec("DROP TRIGGER reject_inventory");
@@ -240,6 +267,56 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         assert.equal(getFirstDevice().registered, state.REGISTERED);
     });
 
+    await t.test("first run and decline skip foreground; heartbeat authorizes without any window data", async () => {
+        const { startActivityCollector } = await load("workers/activity-collector.worker.js");
+        const { startHeartbeatWorker } = await load("workers/heartbeat.worker.js");
+        const tick = () => new Promise(resolve => setImmediate(resolve));
+        let reads = 0;
+        const sources = { open: () => ({id:1,read:()=>"interactive"}),
+            subscribe: () => ({pump(){},close(){}}), idle:()=>({isIdle:false}) };
+        const attempt = async app => {
+            const worker = startActivityCollector(async () => {
+                reads++;
+                return { app, title: canary, path: canary, pid: 91234 };
+            }, sources);
+            await tick();
+            await worker.stop();
+        };
+        await attempt("lab");
+        privacyCommand("decline");
+        await attempt("lab");
+        assert.equal(reads,0);
+        privacyCommand("join test1");
+        await attempt("lab");
+        assert.equal(reads,0);
+        let heartbeat;
+        axios.post = async (_, body) => {
+            heartbeat = body;
+            return { data:{ success:true, activityAuthorization:{
+                authorized:true, serverId:"server-id",subjectId:"participant",policyHash:body.activityPolicy.hash,
+                expiresAt:new Date(Date.now()+30000).toISOString(),
+            } } };
+        };
+        const worker = startHeartbeatWorker(async () => ({activity:{windowTitle:canary},idle:{lastInputAt:canary},
+            metrics:{cpuPercent:5,disk:{path:canary},network:{pid:canary}}}));
+        await tick();
+        await worker.stop();
+        assert.ok(heartbeat.activityPolicy);
+        assert.equal(heartbeat.metrics.cpuPercent,5);
+        assert.ok(!JSON.stringify(heartbeat).includes(canary));
+        assert.equal(privacy.status().state,"authorized");
+        await attempt("excluded.exe");
+        assert.equal(db.prepare("SELECT count(*) FROM activities").pluck().get(),0);
+        await attempt("fixture");
+        assert.equal(db.prepare("SELECT window_title FROM activities").pluck().get(),null);
+        privacyCommand("pause");
+        await attempt("fixture");
+        assert.equal(reads,2);
+        privacyCommand("resume");
+        assert.equal(privacy.status().state,"awaiting-heartbeat");
+        grant();
+    });
+
     await t.test("collector shutdown ends the row at the last observed sample, not stop time", async () => {
         const { startActivityCollector } = await load("workers/activity-collector.worker.js");
         const worker = startActivityCollector(async () => ({ app: "fixture", title: "synthetic" }), {
@@ -287,25 +364,27 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         try {
             await tick();
             const live = await getFormattedHeartbeatDetails(async () => ({}));
-            assert.equal(live.activity.appName, "lab");
-            assert.ok(!("pid" in live.activity || "path" in live.activity));
+            assert.equal(getCurrentActivity().appName, "lab");
+            assert.ok(!("windowTitle" in getCurrentActivity()));
+            assert.equal(live.activity, undefined);
             const heartbeat = await getFormattedHeartbeatDetails(async () => {
                 notify("disconnected");
                 return { healthy: true };
             });
-            assert.equal(heartbeat.idle.state, "disconnected");
-            assert.equal(heartbeat.activity, null);
+            assert.equal(heartbeat.idle, undefined);
+            assert.equal(privacy.status().state,"not-joined");
+            assert.equal(heartbeat.activity, undefined);
             assert.equal(heartbeat.metrics.healthy, true);
             notify("refresh");
             assert.equal(getCurrentActivity(), null);
-            assert.equal((await getFormattedHeartbeatDetails(async () => ({}))).activity, null);
+            assert.equal((await getFormattedHeartbeatDetails(async () => ({}))).activity, undefined);
         } finally { await worker.stop(); }
     });
 
     await t.test("shutdown aborts a signed sync without acknowledging pending rows", { timeout: 15000 }, async () => {
-        db.exec("INSERT INTO activities(device_id,uuid,ended_at) VALUES ('fixture','held-sync',CURRENT_TIMESTAMP)");
+        enqueue("550e8400-e29b-41d4-a716-446655440000");
         await interruptRequest(startActivitySyncWorker, "activitySyncUrl");
-        assert.equal(db.prepare("SELECT sync_status FROM activities WHERE uuid='held-sync'").pluck().get(), 0);
+        assert.equal(db.prepare("SELECT sync_status FROM activities WHERE uuid='550e8400-e29b-41d4-a716-446655440000'").pluck().get(), 0);
     });
 
     await t.test("collector stops before reading under pressure, closes and resumes with a gap", { timeout: 5000 }, async () => {
@@ -375,13 +454,56 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         assert.equal(capacity.check().queueRows,0);
     });
 
+    await t.test("review holds only scoped pending requests and never enables collection", () => {
+        const id = () => db.prepare("SELECT max(id) FROM activities").pluck().get();
+        enqueue(crypto.randomUUID());
+        const first = id();
+        enqueue(crypto.randomUUID());
+        const second = id();
+        enqueue(crypto.randomUUID());
+        db.prepare("UPDATE activities SET policy_id=NULL WHERE id=?").run(id());
+        grant(true);
+        assert.equal(privacy.session(getFirstDevice()), null);
+        const rows = JSON.parse(privacyCommand("list"));
+        assert.ok(rows.some(row => row.id === first));
+        assert.ok(!rows.some(row => row.id === id()));
+        assert.match(privacyCommand("delete " + id()), /unavailable/);
+        for (const [verb, key] of [["correct",first],["delete",second]]) {
+            const receipt = JSON.parse(privacyCommand(verb + " " + key));
+            assert.equal(receipt.pendingHeld,true);
+            assert.equal(db.prepare("SELECT quarantine_reason FROM activities WHERE uuid=? AND sync_status=2")
+                .pluck().get(receipt.event),"privacy-" + verb);
+        }
+        privacy.disconnect();
+        assert.match(privacyCommand("list"), /wait for authorization/);
+    });
+
+    await t.test("bulk omits legacy, held, excluded and titled events", async () => {
+        for (const column of ["app_name","window_title"]) {
+            const uuid = crypto.randomUUID();
+            enqueue(uuid);
+            db.prepare("UPDATE activities SET " + column + "=? WHERE uuid=?")
+                .run(column === "app_name" ? "excluded.exe" : canary,uuid);
+        }
+        const allowed = crypto.randomUUID();
+        enqueue(allowed);
+        let sent;
+        axios.post = async (_, body) => { sent = body; return { data: {} }; };
+        const worker = startActivitySyncWorker();
+        await new Promise(resolve => setImmediate(resolve));
+        await worker.stop();
+        assert.deepEqual(sent.map(row => row.uuid),[allowed]);
+        assert.deepEqual(Object.keys(sent[0]).sort(),["appName","deviceId","duration","endedAt","startedAt","uuid"]);
+        assert.equal(db.prepare("SELECT count(*) FROM activities WHERE quarantine_reason='privacy'").pluck().get(),2);
+    });
+
     await t.test("revocation persists and prevents automatic re-enrollment", async () => {
         let attempts = 0;
         axios.post = async () => {
             attempts++;
             throw { response: { status: 401, data: { code: "ERR_DEVICE_REVOKED" } } };
         };
-        db.exec("INSERT INTO activities(device_id,uuid,ended_at) VALUES ('fixture','row',CURRENT_TIMESTAMP)");
+        enqueue(crypto.randomUUID());
         const sync = startActivitySyncWorker();
         await sync.done;
         assert.equal(sync.getStatus().state, "revoked");

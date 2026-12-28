@@ -3,7 +3,7 @@ import path from "node:path";
 
 export const MiB = 1024 * 1024;
 const overhead = 448;
-const fields = ["device_id", "app_name", "window_title", "quarantine_reason"];
+const fields = ["device_id", "app_name", "window_title", "policy_id", "quarantine_reason"];
 const rowBytes = prefix => [overhead, ...fields.map(field =>
     "coalesce(octet_length(" + prefix + field + "),0)")].join("+");
 
@@ -109,7 +109,7 @@ export function createCapacity(db, { root, logDir = path.join(root, "logs"),
     // Called inside the timeline transaction for *every* candidate segment.
     function admit(device, activity) {
         const { queueRows, queueBytes } = counts.get();
-        const bytes = overhead + [device, activity.app, activity.title].reduce(
+        const bytes = overhead + [device, activity.app, activity.scope].reduce(
             (sum, text) => sum + Buffer.byteLength(text ?? ""), 0);
         if (reason || queueRows >= 10000 || queueBytes + bytes > byteLimit) {
             throw Object.assign(Error("Activity queue limit"), {

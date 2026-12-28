@@ -76,12 +76,13 @@ export async function postWithRetry(url, payload, options = {}) {
     // The calling worker's own backoff (which grows on repeated failures)
     // still governs how often that probe happens, so this doesn't change
     // request *frequency*, just avoids multiplying it while offline.
-    const maxAttempts = isOffline() ? 1 : config.retry.maxAttempts;
+    const maxAttempts = options.singleAttempt || isOffline() ? 1 : config.retry.maxAttempts;
 
     let attempt = 0;
     let lastError;
 
     while (attempt < maxAttempts) {
+        options.beforeAttempt?.();
         options.signal?.throwIfAborted();
         attempt += 1;
         try {

@@ -1,3 +1,4 @@
+import { startPrivacyConsole } from "./privacy/console.js";
 import { createShutdown } from "./utils/shutdown.js";
 import { startRegistrationWorker } from "./workers/registration.worker.js";
 import { closeHttpAgents } from "./utils/http-client.js";
@@ -32,9 +33,11 @@ export async function start() {
 
     logger.info({ msg: "Bootstrapping EMS Agent workers" });
 
+    const collector = startActivityCollector();
     const workers = [
+        startPrivacyConsole(collector),
         regWorker,
-        startActivityCollector(),
+        collector,
         startHeartbeatWorker(),
         startActivitySyncWorker(),
         startRetentionWorker(),

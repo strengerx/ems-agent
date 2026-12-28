@@ -7,9 +7,10 @@ export const createActivityTimeline = options => createTimeline(db, options);
 
 const stmts = {
     getUnsyncedActivities: db.prepare(`
-        SELECT *
+        SELECT id, uuid, device_id, app_name, policy_id, started_at, ended_at, duration,
+               CASE WHEN window_title IS NOT NULL THEN 1 END AS window_title
         FROM activities
-        WHERE sync_status = ? AND ended_at IS NOT NULL
+        WHERE sync_status = ? AND policy_id = ? AND ended_at IS NOT NULL
         ORDER BY started_at
         LIMIT ?
     `),
@@ -36,9 +37,13 @@ function getMarkSyncedStmt(count) {
     return stmt;
 }
 
-export const getUnsyncedActivities = (limit = 100) => {
-    return stmts.getUnsyncedActivities.all(SyncStatus.UNSYNCED, limit);
+export const getUnsyncedActivities = (scope, limit = 100) => {
+    return stmts.getUnsyncedActivities.all(SyncStatus.UNSYNCED, scope, limit);
 };
+
+export const holdActivity = id => db.prepare(
+    "UPDATE activities SET sync_status=2, quarantine_reason='privacy' WHERE id=? AND sync_status=0"
+).run(id);
 
 export const markActivitiesSynced = (activityIds) => {
     if (!activityIds?.length) return;

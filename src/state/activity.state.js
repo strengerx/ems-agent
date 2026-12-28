@@ -10,7 +10,6 @@ export function setCurrentActivity(activity, sample) {
     sampledAt = sample.observedAt;
     currentActivity = {
         appName: activity.app,
-        windowTitle: activity.title,
         startedAt: sample.startedAt,
     };
 }

@@ -7,7 +7,7 @@ export const getWindowActivity = async () => {
         return readForeground();
     });
     if (!res.ok) {
-        logger.error({ msg: "getWindowActivity failed", err: res.error });
+        logger.error({ msg: "getWindowActivity failed" });
         return null;
     }
 

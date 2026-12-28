@@ -1,3 +1,4 @@
+import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import config from "../config/index.js";
 import { startWorker } from "../utils/worker.js";
@@ -27,7 +28,8 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
         timeline.interrupt(pressure?.paused ? "pressure" : "unobserved", pressure?.pausedSince);
         interrupted = false;
     }
-    const monitor = createSessionMonitor(invalidate, sources);
+    const unsubscribe = privacy.onStop(invalidate);
+    const monitor = createSessionMonitor(invalidate, { ...sources, onDisconnect: privacy.disconnect });
     attachSession(monitor);
     const worker = startWorker({
         name: "Activity Collector", interval,
@@ -48,14 +50,17 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
         clock.tick();
         const status = storage.check();
         if (status.paused) return finish(status);
-        if (!enrolled()) return finish();
+        const permit = privacy.session(getFirstDevice());
+        if (!permit) return finish();
         const before = monitor.read();
         if (interrupted) finish();
-        if (before.state !== "active") return;
+        if (permit.signal.aborted || before.state !== "active") return;
         const started = Date.now();
-        const activity = await readActivity();
+        const raw = await readActivity();
         signal.throwIfAborted();
         const after = monitor.read();
+        const activity = privacy.project(raw, getFirstDevice());
+        if (permit.signal.aborted || activity?.scope !== permit.scope) return finish();
         const elapsed = Date.now() - started;
         if (elapsed < 0 || elapsed > 2 * interval || !activity || !enrolled() || after.state !== "active" ||
             before.generation !== after.generation) return finish();
@@ -68,9 +73,11 @@ export function startActivityCollector(readActivity = getWindowActivity, sources
 
     return {
         ...worker,
+        interactive: () => monitor.read(false).state === "interactive",
         getStatus: () => ({ ...worker.getStatus(), ...clock.status(), storage: storage.status() }),
         async stop() {
             await worker.stop();
+            unsubscribe();
             attachSession(null);
             try { finish(); } finally { monitor.close(); }
         },

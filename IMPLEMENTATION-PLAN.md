@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. Phases 05 and 09–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. Phases 05 and 10-15 remain open.
 
 ## How to execute the plan
 
@@ -150,9 +150,11 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 **Lead:** Product/privacy owner · **Depends on:** policy design from 00; enforcement before real-user collection · **Estimate:** 4–7 days
 
 - [ ] Approve the purpose, permitted fields, audience, working hours, exclusions, retention, employee access, correction process and deletion behavior. Review the actual deployment context with the responsible privacy owner. Do not treat a prompt alone as approval for monitoring.
-- [ ] Use app-only reporting by default. Apply one policy before live state, local persistence, heartbeat, bulk upload and diagnostics. Suppress titles, paths and PIDs from reporting. Recheck historical queued events against policy before delivery.
-- [ ] Provide a visible status, collection notice, decline path, permitted pause or break controls and an explanation of unavailable or unknown periods. Test first launch, policy changes and shared devices.
-- [ ] Decide explicitly whether offline capture is permitted. For the preview lab, require affirmative participation and successful authorized heartbeat before capture; define authorization expiry and stop on revocation. Do not infer indefinite permission from one prior heartbeat.
+- [x] Use app-only reporting by default. Apply one policy before live state, local persistence, heartbeat, bulk upload and diagnostics. Suppress titles, paths and PIDs from reporting. Recheck historical queued events against policy before delivery.
+- [x] Provide a visible status, collection notice, decline path, permitted pause or break controls and an explanation of unavailable or unknown periods. Test first launch, policy changes and shared devices.
+- [x] Decide explicitly whether offline capture is permitted. For the preview lab, require affirmative participation and successful authorized heartbeat before capture; define authorization expiry and stop on revocation. Do not infer indefinite permission from one prior heartbeat.
+
+**Local evidence:** [Preview controls, test results and open approvals](PHASE-09.md). Synthetic endpoint tests only; no organizational approval or server-side erasure is implied.
 
 **Exit evidence:** Decline, exclusion, off-hours, policy expiry and revoked access produce no new prohibited activity in DB, network payloads or logs. Verify a synthetic access/correction/deletion request across endpoint, server and backups. Reports distinguish foreground observation from work or attendance.
 

@@ -159,9 +159,29 @@ test("v1 migration snapshots once and leaves delivered rows unchanged", t => {
         const sent = db.prepare("SELECT * FROM activities WHERE sync_status=1");
         const before = sent.get();
         assert.ok(fs.existsSync(migrate()));
-        assert.equal(db.pragma("user_version", {simple:true}), 2);
+        assert.equal(db.pragma("user_version", {simple:true}), 3);
         assert.deepEqual(sent.get(), before);
         assert.equal(migrate(), undefined);
+    } finally { db.close(); }
+});
+
+test("v2 upgrade snapshots titles before redacting pending rows without assigning a scope", t => {
+    const root = folder(t);
+    const file = path.join(root,"agent.db");
+    const db = new Database(file);
+    try {
+        const migrate = () => runMigrations(db,file,path.join(root,"backups"));
+        migrate();
+        db.exec("ALTER TABLE activities DROP COLUMN policy_id; PRAGMA user_version=2");
+        const insert = db.prepare("INSERT INTO activities(device_id,uuid,window_title,sync_status) VALUES ('lab',?,'synthetic',?)");
+        for (const state of [0,1,2]) insert.run(crypto.randomUUID(),state);
+        const backup = new Database(migrate(),{readonly:true});
+        try {
+            assert.equal(backup.prepare("SELECT count(window_title) FROM activities").pluck().get(),3);
+        } finally { backup.close(); }
+        assert.deepEqual(db.prepare("SELECT window_title FROM activities ORDER BY sync_status").pluck().all(),[null,"synthetic",null]);
+        assert.equal(db.prepare("SELECT count(policy_id) FROM activities").pluck().get(),0);
+        assert.equal(migrate(),undefined);
     } finally { db.close(); }
 });
 

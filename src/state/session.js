@@ -2,7 +2,7 @@ import { getIdleState, unknownIdle } from "../collectors/idle.collector.js";
 import { listen, openSession } from "../collectors/session.windows.js";
 
 export function createSessionMonitor(invalidate, {
-    open = openSession, subscribe = listen, idle = getIdleState,
+    open = openSession, subscribe = listen, idle = getIdleState, onDisconnect,
 } = {}) {
     let session, listener, suspended = false, blocked, generation = 0;
     function boundary() {
@@ -10,19 +10,21 @@ export function createSessionMonitor(invalidate, {
         invalidate();
     }
     function notify(event) {
+        if (event === "disconnected") onDisconnect?.();
         if (event === "suspended") suspended = true;
         else if (event === "resume") suspended = false;
         else blocked = event === "refresh" ? null : event;
         boundary();
     }
-    function read() {
+    function read(checkIdle = true) {
         let state = "unknown", input = unknownIdle();
         try {
             session ??= open();
             listener ??= subscribe(session.id, notify);
             listener.pump();
             state = suspended ? "suspended" : blocked ?? session.read();
-            if (state === "interactive") {
+            if (state === "disconnected" && !blocked) onDisconnect?.();
+            if (checkIdle && state === "interactive") {
                 input = idle();
                 state = input.isIdle === true ? "idle" : input.isIdle === false ? "active" : "unknown";
             }
@@ -30,7 +32,7 @@ export function createSessionMonitor(invalidate, {
             state = "unknown";
             input = unknownIdle();
         }
-        if (state !== "active") boundary();
+        if (state !== "active" && state !== "interactive") boundary();
         return { state, generation, idle: { ...input, state } };
     }
     return {

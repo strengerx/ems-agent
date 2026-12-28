@@ -51,7 +51,7 @@ try {
     const { default: db, dbPath, backupsDir } = await import("../../src/database/sqlite.js");
     assert.equal(dbPath, path.join(process.env.EMS_PHASE00_ROOT, "data", "agent.db"));
     const { registerDeviceToServer } = await import("../../src/services/device.service.js");
-    const { createDevice } = await import("../../src/repositories/device.repository.js");
+    const { createDevice, getFirstDevice } = await import("../../src/repositories/device.repository.js");
     const { closeDanglingActivities } = await import("../../src/repositories/activity.repository.js");
     const { startWorker } = await import("../../src/utils/worker.js");
     const { startActivitySyncWorker } = await import("../../src/workers/activity-sync.worker.js");
@@ -102,6 +102,22 @@ try {
     closeDanglingActivities();
     check("confirmedSeconds", db.prepare("SELECT min(duration) FROM activities").pluck().get(), 20);
     check("repeatRecoveryChanges", closeDanglingActivities().changes, 0);
+    const { privacy } = await import("../../src/privacy/runtime.js");
+    fs.writeFileSync(path.join(process.env.EMS_DATA_DIR,"privacy-policy.json"), JSON.stringify({
+        revision:"lab",days:[0,1,2,3,4,5,6], startMinute:0,endMinute:1440,apps:["Lab App"],exclude:[],
+        expiresAt:new Date(Date.now()+60000).toISOString(),
+    }));
+    privacy.join("lab");
+    const ticket = privacy.request();
+    const device = getFirstDevice();
+    assert.ok(privacy.authorize(ticket,{success:true,activityAuthorization:{
+        authorized:true,policyHash:ticket.hash,subjectId:"fixture",serverId:"lab",
+        expiresAt:new Date(Date.now()+30000).toISOString(),
+    }},device));
+    const end = new Date(Date.now()-86400000);
+    end.setHours(12,0,0,0);
+    db.prepare("UPDATE activities SET policy_id=?, started_at=?, ended_at=?").run(
+        privacy.session(device).scope, new Date(+end-20000).toISOString(), end.toISOString());
     const sync = startActivitySyncWorker();
     // Receipt creation happens on the server, before the client has applied
     // the response. Stopping then would test cancellation, not delivery.

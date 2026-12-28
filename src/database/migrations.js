@@ -4,7 +4,7 @@ import { schema } from "./schema.js";
 import { checkIntegrity, createSnapshot } from "./snapshot.js";
 import { inventoryFrom } from "../services/inventory.js";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 const pragma = (db, name) => db.pragma(name, { simple: true });
 const hasColumn = (db, table, name) =>
     db.pragma("table_info(" + table + ")").some(column => column.name === name);
@@ -89,12 +89,15 @@ function upgradeActivities(db) {
 function migrate(db, needsLegacyUpgrade) {
     db.exec(schema);
     for (const [table, field, type] of [
-        ["activities", "uuid", "TEXT"], ["activities", "last_observed_at", "TEXT"],
+        ["activities", "policy_id", "TEXT"], ["activities", "uuid", "TEXT"], ["activities", "last_observed_at", "TEXT"],
         ["activities", "quarantine_reason", "TEXT"], ["device", "secret", "TEXT"],
         ["system_snapshots", "sync_status", "INTEGER NOT NULL DEFAULT 1"],
     ]) {
         if (!hasColumn(db, table, field)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${field} ${type}`);
     }
+    // Old pending titles must not enter the new delivery path. A missing
+    // scope remains ineligible, never retroactively attributed to a participant.
+    db.exec("UPDATE activities SET window_title=NULL WHERE sync_status IS NOT 1 AND window_title IS NOT NULL");
     if (needsLegacyUpgrade) {
         upgradeInventory(db);
         upgradeActivities(db);
@@ -113,7 +116,8 @@ export function runMigrations(db, dbPath, backupsDir) {
     const legacyReady = version >= 1 && uuidGuards === 2 && uniqueUuid(db) && hasColumn(db, "device", "secret") &&
         hasColumn(db, "activities", "last_observed_at") && hasColumn(db, "activities", "quarantine_reason") &&
         hasColumn(db, "system_snapshots", "sync_status") && hasColumn(db, "maintenance_schedule", "task");
-    if (version === SCHEMA_VERSION && legacyReady && hasColumn(db, "activity_gaps", "missed_ms")) return;
+    if (version === SCHEMA_VERSION && legacyReady && hasColumn(db, "activity_gaps", "missed_ms") &&
+        hasColumn(db, "activities", "policy_id")) return;
 
     // Snapshot before DDL, redaction, journal-mode changes or UUID assignment.
     const before = fresh ? null : createSnapshot(db, backupsDir);

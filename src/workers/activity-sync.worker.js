@@ -1,3 +1,4 @@
+import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
 import { isStorageFailure } from "../database/capacity.js";
 import config from "../config/index.js";
@@ -6,7 +7,7 @@ import { startWorker } from "../utils/worker.js";
 import { RegistrationStatus } from "../constants/status.constants.js";
 import { getFirstDevice, blockEnrollment } from "../repositories/device.repository.js";
 import {
-    getUnsyncedActivities,
+    getUnsyncedActivities, holdActivity,
     markActivitiesSynced,
 } from "../repositories/activity.repository.js";
 import { syncActivitiesToServer } from "../services/activity-sync.service.js";
@@ -33,9 +34,14 @@ export function startActivitySyncWorker() {
                 return;
             }
 
-            const activities = getUnsyncedActivities(
-                config.timings.activitySyncBatchSize
-            );
+            const permit = privacy.session(device);
+            if (!permit) return;
+            const rows = getUnsyncedActivities(permit.scope, config.timings.activitySyncBatchSize);
+            const activities = [];
+            for (const row of rows) {
+                if (privacy.permits(row, device, permit)) activities.push(row);
+                else holdActivity(row.id);
+            }
 
             if (!activities.length) {
                 logger.debug({ msg: "No unsynced activities" });
@@ -46,6 +52,7 @@ export function startActivitySyncWorker() {
                 await syncActivitiesToServer(device, activities, signal);
                 signal.throwIfAborted();
 
+                if (permit.signal.aborted) return;
                 markActivitiesSynced(activities.map((activity) => activity.id));
 
                 logger.info({
@@ -56,6 +63,7 @@ export function startActivitySyncWorker() {
                 signal.throwIfAborted();
                 if (isStorageFailure(err)) capacity.failed(err);
                 if (err.status === 401 || err.status === 403) {
+                    privacy.disconnect();
                     blockEnrollment(device, err.revoked);
                     logger.error({ msg: "Activity sync authorization denied; issuer review required", status: err.status });
                     return { stop: true, failed: true, state: err.revoked ? "revoked" : "repair" };
