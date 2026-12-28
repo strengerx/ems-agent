@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. Phases 02–03 and 05–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. Phases 02–03, 05 and 07–15 remain open.
 
 ## How to execute the plan
 
@@ -106,10 +106,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Change:** [schema initialization](src/database/sqlite.js), [migrations](src/database/migrations.js), [maintenance](src/database/maintenance.js).
 
-- [ ] Before the first change to an existing DB, create a restricted SQLite-consistent snapshot that includes committed WAL records. Check free space, integrity, expected tables, counts and UUID sets. Block migration if the required snapshot fails. A post-cleanup snapshot is not an original rollback image.
-- [ ] Treat pre-cleanup snapshots as sensitive incident material. Remove forbidden legacy inventory fields from active data, validate queued records against current policy, and define restricted retention and disposal of old copies.
-- [ ] Add versioned migrations for missing device secrets, activity checkpoints, queue states and consistent timestamps. Enforce UUID uniqueness on fresh and upgraded DBs even when the column exists. Report duplicate conflicts without deleting records.
-- [ ] Restrict pruning to owned backup names in the intended directory. Test retention at exact UTC cutoffs with production repository functions. Persist maintenance schedules across restarts.
+- [x] Before the first change to an existing DB, create a restricted SQLite-consistent snapshot that includes committed WAL records. Check free space, integrity, expected tables, counts and UUID sets. Block migration if the required snapshot fails. A post-cleanup snapshot is not an original rollback image.
+- [x] Treat pre-cleanup snapshots as sensitive incident material. Remove forbidden legacy inventory fields from active data, validate queued records against current policy, and define restricted retention and disposal of old copies.
+- [x] Add versioned migrations for missing device secrets, activity checkpoints, queue states and consistent timestamps. Enforce UUID uniqueness on fresh and upgraded DBs even when the column exists. Report duplicate conflicts without deleting records.
+- [x] Restrict pruning to owned backup names in the intended directory. Test retention at exact UTC cutoffs with production repository functions. Persist maintenance schedules across restarts.
+
+**Local evidence:** [Recovery drill and remaining gates](PHASE-06.md).
 
 **Exit evidence:** Restore into an empty directory and start the compatible build offline. Compare identity, pending IDs, counts and integrity with the source. Test WAL-only commits, duplicate IDs, missing columns, corruption, interrupted migration, insufficient disk and a neighboring unrelated file. Show idempotent rerun and no unauthorized uploads after restore.
 

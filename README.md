@@ -22,7 +22,8 @@ The wrapper provisions a project-local Node/npm toolchain if needed. It does
 not change the system Node version. With the pinned Node already selected,
 standard npm commands work too. See [Phase 04](PHASE-04.md) for clean install,
 configuration and preflight. A detected legacy database blocks startup until
-reconciled. Do not delete it or bypass the check.
+reconciled. Do not delete it or bypass the check. See the [offline recovery drill](PHASE-06.md)
+for verified snapshots, empty-directory restores and credential review.
 
 ## Project structure
 

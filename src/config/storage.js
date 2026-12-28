@@ -26,7 +26,7 @@ export function checkLegacyStorage(root, dataDir, isBundle) {
 // on an operator-supplied existing directory. Reject broad grants instead.
 const aclScript = `
 $ErrorActionPreference = 'Stop'
-$target = $env:EMS_PRIVATE_ROOT
+foreach ($target in @($env:EMS_PRIVATE_ROOT, [IO.Path]::Combine($env:EMS_PRIVATE_ROOT, "backups"))) {
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $allowed = @($user.Value, 'S-1-5-18', 'S-1-5-32-544')
 if (![IO.Directory]::Exists($target)) {
@@ -43,6 +43,7 @@ $acl = Get-Acl -LiteralPath $target
 if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed) { exit 2 }
 foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
     if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $allowed) { exit 3 }
+}
 }
 `;
 

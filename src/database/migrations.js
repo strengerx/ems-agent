@@ -1,144 +1,122 @@
-import fs from "fs";
-import path from "path";
-import crypto from "crypto";
-import logger from "../utils/logger.js";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { schema } from "./schema.js";
+import { checkIntegrity, createSnapshot } from "./snapshot.js";
+import { inventoryFrom } from "../services/inventory.js";
 
-/**
- * Copies the SQLite file to a timestamped backup before an ALTER TABLE
- * migration runs, so a bad migration on one of tens of thousands of
- * endpoints can be recovered from manually instead of corrupting the only
- * copy of that device's local queue.
- *
- * Only the main DB file is copied, not -wal/-shm: at the point this runs,
- * the caller has just opened the DB in this process, and copying while a
- * WAL file exists could produce an inconsistent backup. Callers should
- * checkpoint (or ensure no pending WAL) before calling this — see usage in
- * sqlite.js, which runs immediately after `journal_mode = WAL` is set on a
- * freshly opened connection, before any writes have happened this run.
- */
-function backupDatabaseFile(dbPath, backupsDir) {
-    try {
-        if (!fs.existsSync(dbPath)) return null;
+export const SCHEMA_VERSION = 1;
+const pragma = (db, name) => db.pragma(name, { simple: true });
+const hasColumn = (db, table, name) =>
+    db.pragma("table_info(" + table + ")").some(column => column.name === name);
 
-        fs.mkdirSync(backupsDir, { recursive: true });
-
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const backupPath = path.join(
-            backupsDir,
-            `agent.db.${stamp}.bak`
-        );
-
-        fs.copyFileSync(dbPath, backupPath);
-        logger.info({ msg: "Pre-migration database backup created", backupPath });
-        return backupPath;
-    } catch (err) {
-        // A failed backup should not block the migration — the alternative
-        // (refusing to migrate) leaves the agent permanently on an old
-        // schema. Log loudly and continue.
-        logger.error({
-            msg: "Pre-migration database backup failed, continuing without one",
-            err: err instanceof Error ? err.message : String(err),
-        });
-        return null;
-    }
+function uniqueUuid(db) {
+    const index = db.pragma("index_list(activities)").find(i => i.name === "idx_activities_uuid");
+    if (!index?.unique || index.partial) return false;
+    const keys = db.pragma("index_info(idx_activities_uuid)");
+    return keys.length === 1 && keys[0].name === "uuid";
 }
 
-function columnExists(db, table, column) {
-    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
-    return columns.some((c) => c.name === column);
-}
-
-/**
- * Runs idempotent, additive schema migrations.
- *
- * Each migration checks whether it has already been applied (via
- * PRAGMA table_info) before doing anything, so this is safe to call on
- * every startup — required, since the agent doesn't track migration state
- * itself, and a device could be on any historical version of the schema.
- */
-export function runMigrations(db, dbPath, backupsDir) {
-    migrateActivityUuid(db, dbPath, backupsDir);
-    migrateSystemSnapshotsSyncStatus(db, dbPath, backupsDir);
-}
-
-/**
- * Improvement #1: Activity Synchronization Idempotency.
- *
- * Problem: activities were only ever identified by the local autoincrement
- * `id`. That id has no meaning to the server. If the server successfully
- * stores a batch but the HTTP response is lost (dropped connection, client
- * timeout after the server already committed, etc.), the client's retry
- * resends the same rows and the server has no way to tell "already have
- * this one" from "new activity" — resulting in duplicate activities.
- *
- * Fix: give every activity a client-generated UUID at creation time that
- * never changes and is included in every sync payload. The server can then
- * dedupe on that UUID (upsert-by-uuid) regardless of how many times a given
- * row is retried.
- */
-function migrateActivityUuid(db, dbPath, backupsDir) {
-    if (columnExists(db, "activities", "uuid")) return;
-
-    backupDatabaseFile(dbPath, backupsDir);
-
-    logger.info({ msg: "Running migration: add activities.uuid" });
-
-    const addColumn = db.transaction(() => {
-        db.exec(`ALTER TABLE activities ADD COLUMN uuid TEXT`);
-
-        // Backfill existing rows. Each row needs a distinct UUID, so this
-        // has to be a per-row UPDATE rather than a single statement — SQLite
-        // has no built-in UUID generator to do it in bulk.
-        const rows = db.prepare(`SELECT id FROM activities WHERE uuid IS NULL`).all();
-        if (rows.length) {
-            const setUuid = db.prepare(`UPDATE activities SET uuid = ? WHERE id = ?`);
-            for (const row of rows) {
-                setUuid.run(crypto.randomUUID(), row.id);
+function upgradeInventory(db) {
+    for (const table of ["system_info", "system_snapshots"]) {
+        const write = db.prepare(`UPDATE ${table} SET payload=? WHERE id=?`);
+        const batch = db.prepare(`SELECT id,payload FROM ${table} WHERE ? IS NULL OR id>? ORDER BY id LIMIT 100`);
+        let after = null;
+        for (;;) {
+            const rows = batch.all(after, after);
+            if (!rows.length) break;
+            for (const { id, payload } of rows) {
+                const value = JSON.parse(payload);
+                if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid legacy inventory");
+                write.run(JSON.stringify(inventoryFrom(value)), id);
             }
-            logger.info({
-                msg: "Backfilled uuid for existing activities",
-                count: rows.length,
-            });
+            after = rows.at(-1).id;
         }
-    });
-
-    addColumn();
-
-    // Unique index so a future bug can't silently assign the same uuid to
-    // two rows. NULL is intentionally allowed (SQLite treats NULLs as
-    // distinct in a UNIQUE index) purely as a defensive fallback; the
-    // application always supplies a uuid on insert going forward.
-    db.exec(
-        `CREATE UNIQUE INDEX IF NOT EXISTS idx_activities_uuid ON activities (uuid)`
-    );
-
-    logger.info({ msg: "Migration complete: activities.uuid" });
+    }
+    // Retain the original credential for issuer-led recovery, never claim a
+    // machine-scoped blob for whoever happened to start the upgrade.
+    db.exec(`
+        UPDATE device SET registered=2 WHERE registered IS NULL OR registered NOT IN (0,1,2,3)
+          OR (registered=1 AND (secret IS NULL OR secret NOT GLOB 'user-v1:?*'
+              OR coalesce(trim(service_server_id),'')=''))
+          OR (registered=0 AND (secret IS NOT NULL OR service_server_id IS NOT NULL))
+    `);
 }
 
-/**
- * Improvement #2 support: retention needs to know a row is "synced" before
- * it's safe to delete it. `system_snapshots` currently has no writer that
- * marks rows synced/unsynced (nothing in this codebase reads or clears
- * such a flag — insertSystemSnapshot/getLatestSnapshot aren't wired into
- * any worker today). Rather than purge purely by age and risk deleting a
- * row a future feature depends on, add the same sync_status column used by
- * `activities`, defaulted to SYNCED for all rows (matching current
- * behavior: nothing here is a pending outbound queue), so the retention
- * rule "never delete unsynced records" is enforced structurally rather
- * than assumed.
- */
-function migrateSystemSnapshotsSyncStatus(db, dbPath, backupsDir) {
-    if (columnExists(db, "system_snapshots", "sync_status")) return;
-
-    backupDatabaseFile(dbPath, backupsDir);
-
-    logger.info({ msg: "Running migration: add system_snapshots.sync_status" });
-
-    db.exec(
-        `ALTER TABLE system_snapshots ADD COLUMN sync_status INTEGER NOT NULL DEFAULT 1`
-    );
-
-    logger.info({ msg: "Migration complete: system_snapshots.sync_status" });
+function upgradeActivities(db) {
+    const duplicates = db.prepare(`
+        SELECT count(*) FROM (SELECT uuid FROM activities WHERE trim(uuid)<>''
+        GROUP BY uuid HAVING count(*)>1)
+    `).pluck().get();
+    if (duplicates) throw new Error("Duplicate activity UUID groups: " + duplicates);
+    const assign = db.prepare("UPDATE activities SET uuid=? WHERE id=?");
+    const missing = db.prepare("SELECT id FROM activities WHERE uuid IS NULL OR trim(uuid)='' LIMIT 500");
+    for (;;) {
+        const rows = missing.all();
+        if (!rows.length) break;
+        for (const { id } of rows) assign.run(randomUUID(), id);
+    }
+    if (!uniqueUuid(db)) {
+        db.exec("DROP INDEX IF EXISTS idx_activities_uuid; CREATE UNIQUE INDEX idx_activities_uuid ON activities(uuid)");
+    }
+    // Older ALTER TABLE schemas allow NULL; the index alone cannot reject it.
+    for (const action of ["INSERT", "UPDATE"]) {
+        db.exec(`CREATE TRIGGER IF NOT EXISTS require_uuid_${action} BEFORE ${action} ON activities
+            WHEN NEW.uuid IS NULL OR trim(NEW.uuid)=''
+            BEGIN SELECT RAISE(ABORT,'Missing activity UUID'); END`);
+    }
+    for (const [table, field] of [["activities","started_at"], ["activities","ended_at"],
+        ["activities","created_at"], ["system_snapshots","created_at"]]) {
+        db.exec(`UPDATE ${table} SET ${field}=strftime('%Y-%m-%dT%H:%M:%fZ', ${field})
+            WHERE ${field} IS NOT NULL AND julianday(${field}) IS NOT NULL`);
+    }
+    db.function("valid_activity_uuid", value =>
+        Number(typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)));
+    // Preserve rows which cannot safely be sent; never turn a rejection into a receipt.
+    db.exec(`
+        UPDATE activities SET quarantine_reason = CASE
+            WHEN NOT EXISTS (SELECT 1 FROM device WHERE device.device_id=activities.device_id) THEN 'identity'
+            WHEN NOT valid_activity_uuid(uuid) THEN 'uuid'
+            WHEN julianday(started_at) IS NULL OR (ended_at IS NOT NULL AND
+                (julianday(ended_at) IS NULL OR julianday(ended_at)<julianday(started_at))) OR typeof(duration)<>'integer' OR duration<0 THEN 'time'
+            WHEN sync_status IS NULL OR sync_status NOT IN (0,1,2) THEN 'status'
+            ELSE quarantine_reason END
+        WHERE sync_status IS NOT 1;
+        UPDATE activities SET sync_status=2 WHERE quarantine_reason IS NOT NULL AND sync_status IS NOT 1;
+    `);
 }
 
-export default { runMigrations };
+function migrate(db) {
+    db.exec(schema);
+    for (const [table, field, type] of [
+        ["activities", "uuid", "TEXT"], ["activities", "last_observed_at", "TEXT"],
+        ["activities", "quarantine_reason", "TEXT"], ["device", "secret", "TEXT"],
+        ["system_snapshots", "sync_status", "INTEGER NOT NULL DEFAULT 1"],
+    ]) {
+        if (!hasColumn(db, table, field)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${field} ${type}`);
+    }
+    upgradeInventory(db);
+    upgradeActivities(db);
+    checkIntegrity(db);
+    db.pragma("user_version = " + SCHEMA_VERSION);
+}
+
+export function runMigrations(db, dbPath, backupsDir) {
+    if (path.resolve(db.name) !== path.resolve(dbPath)) throw new Error("Database path mismatch");
+    const generation = pragma(db, "data_version");
+    const version = pragma(db, "user_version");
+    if (version > SCHEMA_VERSION) throw new Error("Database requires a newer agent");
+    const fresh = !db.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get();
+    const uuidGuards = db.prepare("SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND tbl_name='activities' AND name IN ('require_uuid_INSERT','require_uuid_UPDATE')").pluck().get();
+    if (version === SCHEMA_VERSION && uuidGuards === 2 && uniqueUuid(db) && hasColumn(db, "device", "secret") &&
+        hasColumn(db, "activities", "last_observed_at") && hasColumn(db, "activities", "quarantine_reason") &&
+        hasColumn(db, "system_snapshots", "sync_status") && hasColumn(db, "maintenance_schedule", "task")) return;
+
+    // Snapshot before DDL, redaction, journal-mode changes or UUID assignment.
+    const before = fresh ? null : createSnapshot(db, backupsDir);
+    db.transaction(() => {
+        if (pragma(db, "data_version") !== generation) throw new Error("Concurrent writes during migration");
+        migrate(db);
+    }).immediate();
+    // There is nothing to recover before a first install. Capture its initialized schema instead.
+    return before ?? createSnapshot(db, backupsDir);
+}

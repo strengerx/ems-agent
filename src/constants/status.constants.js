@@ -8,4 +8,5 @@ export const RegistrationStatus = {
 export const SyncStatus = {
     UNSYNCED: 0,
     SYNCED: 1,
+    QUARANTINED: 2,
 };

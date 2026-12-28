@@ -17,21 +17,18 @@ const stmts = {
             device_id,
             app_name,
             window_title,
-            uuid
+            uuid, started_at, created_at
         )
-        VALUES (?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     `),
 
     closeActivity: db.prepare(`
         UPDATE activities
         SET
-            ended_at = CURRENT_TIMESTAMP,
-            duration = CAST(
-                (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400
-                AS INTEGER
-            ),
+            ended_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            duration = max(0, CAST(round((julianday('now') - julianday(started_at)) * 86400000) / 1000 AS INTEGER)),
             sync_status = ?
-        WHERE id = ?
+        WHERE id = ? AND sync_status = 0
     `),
 
     getUnsyncedActivities: db.prepare(`
@@ -45,18 +42,10 @@ const stmts = {
     closeDanglingActivities: db.prepare(`
         UPDATE activities
         SET
-            ended_at = CURRENT_TIMESTAMP,
-            duration = CAST(
-                (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400
-                AS INTEGER
-            ),
+            ended_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            duration = max(0, CAST(round((julianday('now') - julianday(started_at)) * 86400000) / 1000 AS INTEGER)),
             sync_status = ?
-        WHERE ended_at IS NULL
-    `),
-
-    purgeSyncedOlderThan: db.prepare(`
-        DELETE FROM activities
-        WHERE sync_status = ? AND ended_at IS NOT NULL AND ended_at < ?
+        WHERE ended_at IS NULL AND sync_status = 0
     `),
 };
 
@@ -74,7 +63,7 @@ function getMarkSyncedStmt(count) {
     if (!stmt) {
         const placeholders = Array(count).fill("?").join(",");
         stmt = db.prepare(
-            `UPDATE activities SET sync_status = ? WHERE id IN (${placeholders})`
+            `UPDATE activities SET sync_status = ? WHERE sync_status = 0 AND id IN (${placeholders})`
         );
         markSyncedStmtCache.set(count, stmt);
     }
@@ -126,15 +115,4 @@ export const closeDanglingActivities = () => {
     }
 
     return result;
-};
-
-/**
- * Retention: permanently deletes activities that have already been synced
- * to the server and finished more than `cutoffIso` ago. Unsynced rows are
- * never touched here regardless of age — losing not-yet-synced data would
- * be a real data loss, whereas synced rows are just a local cache of data
- * the server already has.
- */
-export const purgeSyncedActivitiesOlderThan = (cutoffIso) => {
-    return stmts.purgeSyncedOlderThan.run(SyncStatus.SYNCED, cutoffIso);
 };

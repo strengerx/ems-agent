@@ -1,13 +1,9 @@
 import db from "../database/sqlite.js";
-import { SyncStatus } from "../constants/status.constants.js";
 
 // Prepared once at module load and reused — see activity.repository.js.
 const stmts = {
     insert: db.prepare(
         `INSERT INTO system_snapshots (device_id, mac_address, service_server_id, hostname, category, payload) VALUES (?, ?, ?, ?, ?, ?)`
-    ),
-    purgeOlderThan: db.prepare(
-        `DELETE FROM system_snapshots WHERE sync_status = ? AND created_at < ?`
     ),
 };
 
@@ -78,16 +74,4 @@ export const getLatestSnapshot = ({
     return getLatestSnapshotStmt(where).get(...params);
 };
 
-/**
- * Retention: deletes snapshot rows older than `cutoffIso` that are marked
- * synced. See database/migrations.js for why this table has a sync_status
- * column at all (nothing currently writes it as unsynced, so in practice
- * this purges purely by age today — but the guard is structural, not
- * assumed, so it stays correct if a future feature starts using this table
- * as a real outbound queue).
- */
-export const purgeSyncedSnapshotsOlderThan = (cutoffIso) => {
-    return stmts.purgeOlderThan.run(SyncStatus.SYNCED, cutoffIso);
-};
-
-export default { insertSystemSnapshot, getLatestSnapshot, purgeSyncedSnapshotsOlderThan };
+export default { insertSystemSnapshot, getLatestSnapshot };

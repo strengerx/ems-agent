@@ -1,10 +1,9 @@
 import config from "../config/index.js";
-import logger from "../utils/logger.js";
 import { startWorker } from "../utils/worker.js";
-import db, { backupsDir } from "../database/sqlite.js";
+import { runIfDue, pruneOldBackups } from "../database/housekeeping.js";
+import db from "../database/sqlite.js";
 import {
     runRetentionSweep,
-    pruneOldBackups,
     runWalCheckpoint,
     runAnalyze,
     runVacuum,
@@ -15,15 +14,18 @@ import {
  * snapshots past their retention window) plus pruning of old migration
  * backup files. Runs on its own long interval (config.timings.maintenanceIntervalMs,
  * default 6h) — this is pure housekeeping, not something that needs to run
- * often, and each run is a couple of fast indexed deletes.
+ * often, and each run is one transaction for both retention windows.
  */
 export function startRetentionWorker() {
     return startWorker({
         name: "Retention Maintenance",
         interval: config.timings.maintenanceIntervalMs,
         task: async () => {
-            runRetentionSweep(db);
-            pruneOldBackups(backupsDir);
+            const nextIntervalMs = runIfDue(db, "retention", config.timings.maintenanceIntervalMs, () => {
+                runRetentionSweep(db);
+                pruneOldBackups(config.dataDir, config.retention.migrationBackupRetentionDays);
+            });
+            return { nextIntervalMs };
         },
     });
 }
@@ -35,29 +37,17 @@ export function startRetentionWorker() {
  * interval has elapsed, tracked independently of the checkpoint cadence.
  */
 export function startWalMaintenanceWorker() {
-    // Start the clock at worker-start time (not 0) so ANALYZE/VACUUM wait a
-    // full interval before their first run instead of firing immediately
-    // alongside every other startup task.
-    let lastAnalyzeAt = Date.now();
-    let lastVacuumAt = Date.now();
-
     return startWorker({
         name: "WAL Maintenance",
         interval: config.timings.walCheckpointIntervalMs,
         task: async () => {
-            runWalCheckpoint(db);
-
             const now = Date.now();
-
-            if (now - lastAnalyzeAt >= config.timings.walAnalyzeIntervalMs) {
-                runAnalyze(db);
-                lastAnalyzeAt = now;
-            }
-
-            if (now - lastVacuumAt >= config.timings.walVacuumIntervalMs) {
-                runVacuum(db);
-                lastVacuumAt = now;
-            }
+            const nextIntervalMs = Math.min(
+                runIfDue(db, "checkpoint", config.timings.walCheckpointIntervalMs, () => runWalCheckpoint(db), now),
+                runIfDue(db, "analyze", config.timings.walAnalyzeIntervalMs, () => runAnalyze(db), now, true),
+                runIfDue(db, "vacuum", config.timings.walVacuumIntervalMs, () => runVacuum(db), now, true)
+            );
+            return { nextIntervalMs };
         },
     });
 }

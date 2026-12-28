@@ -60,7 +60,7 @@ try {
     assert.ok(files.length, "Missing migration fixture");
     const backup = new Database(path.join(backupsDir, files[0]), { readonly: true });
     check("backupApplicationTables", backup.prepare(
-        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('activities','system_info','system_snapshots','device')"
     ).pluck().get(), 4);
     backup.close();
 
