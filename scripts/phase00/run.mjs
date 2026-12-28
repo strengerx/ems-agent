@@ -1,0 +1,123 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+
+if (process.platform !== "win32" || !process.version.startsWith("v24.")) {
+    throw Error("Use Windows and Node 24 (baseline: 24.24.0)");
+}
+const source = path.resolve(import.meta.dirname, "../..");
+const temp = fs.realpathSync.native(os.tmpdir());
+const lab = fs.mkdtempSync(path.join(temp, "ems-phase00-"));
+const project = path.join(lab, "project");
+const output = path.join(source, "output", "phase00", path.basename(lab));
+fs.mkdirSync(output, { recursive: true });
+fs.mkdirSync(project);
+fs.writeFileSync(path.join(lab, ".phase00"), "");
+const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const read = file => fs.readFileSync(path.join(project, file));
+const save = (file, data) => fs.writeFileSync(path.join(output, file), JSON.stringify(data, null, 2) + "\n");
+const npm = process.env.npm_execpath || path.join(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
+const env = {
+    EMS_PHASE00_ROOT: lab, NODE_ENV: "test", EMS_ALLOW_LAB_HTTP: "true", LOG_LEVEL: "silent", E_TOKEN: "synthetic-only",
+    DEVICE_REGISTER_URL: "http://127.0.0.1:1/register",
+    DEVICE_HEARTBEAT_URL: "http://127.0.0.1:1/heartbeat",
+    DEVICE_ACTIVITY_SYNC_URL: "http://127.0.0.1:1/bulk",
+    NO_PROXY: "*", DOTENV_CONFIG_QUIET: "true", TEMP: lab, TMP: lab,
+    PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
+};
+for (const key of ["SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ComSpec", "PATHEXT", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemDrive"]) {
+    if (process.env[key]) env[key] = process.env[key];
+}
+function run(args, options = {}) {
+    const result = spawnSync(process.execPath, args, {
+        cwd: project, env, encoding: "utf8", windowsHide: true, timeout: 60000, ...options,
+    });
+    if (result.error) throw result.error;
+    return result;
+}
+function required(args, options) {
+    const r = run(args, options);
+    if (r.status !== 0) throw Error((r.stderr || r.stdout).slice(-1400));
+    return r.stdout;
+}
+const report = {
+    timestamp: new Date().toISOString(), windows: os.release(), arch: process.arch,
+    node: process.version, abi: process.versions.modules, status: "incomplete",
+};
+console.log("Evidence:", output);
+try {
+    // Copy only reviewed source classes. Do not recurse through runtime data or node_modules.
+    const files = ["index.js", "package.json", "package-lock.json", "scripts/build.js"];
+    for (const dir of ["src", "tests", "scripts/phase00"]) {
+        for (const entry of fs.readdirSync(path.join(source, dir), { recursive: true, withFileTypes: true })) {
+            if (entry.isFile() && /\.m?js$/.test(entry.name)) {
+                files.push(path.relative(source, path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+            }
+        }
+    }
+    const manifest = {};
+    for (const file of files.sort()) {
+        const target = path.join(project, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(path.join(source, file), target);
+        manifest[file] = hash(read(file));
+    }
+    save("manifest.json", manifest);
+    report.sourceSha256 = hash(JSON.stringify(Object.entries(manifest).filter(([f]) => !f.startsWith("scripts/phase00/"))));
+    report.lockSha256 = manifest["package-lock.json"];
+    const archive = path.join(output, "source.zip");
+    const tar = spawnSync("tar.exe", ["-acf", archive, ...files], { cwd: project, windowsHide: true });
+    if (tar.status !== 0) throw Error("Source archive creation failed");
+    report.archiveSha256 = hash(fs.readFileSync(archive));
+    // The build copies this template verbatim. Do not export even example credential values.
+    fs.writeFileSync(path.join(project, ".env.example"), "E_TOKEN=\n");
+    report.npm = required([npm, "--version"]).trim();
+    console.log("Installing locked dependencies in the temporary project...");
+    required([npm, "ci", "--no-fund", "--no-audit"], { timeout: 600000 });
+    report.cleanInstall = true;
+    const pkg = JSON.parse(read("package.json"));
+    report.dependencies = Object.fromEntries(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+        .map(name => [name, JSON.parse(read("node_modules/" + name + "/package.json")).version]));
+    const audit = run([npm, "audit", "--omit=dev", "--json"]);
+    const result = JSON.parse(audit.stdout);
+    if (!result.metadata?.vulnerabilities) throw Error("No audit result");
+    report.productionAudit = result.metadata.vulnerabilities;
+    report.affectedPackages = Object.keys(result.vulnerabilities).sort();
+    const guard = path.join(project, "scripts/phase00/guard.mjs");
+    const guarded = ["--import", pathToFileURL(guard).href];
+    const tests = run([...guarded, "--test", "--test-reporter=tap", "tests/*.test.js"]);
+    report.tests = { exit: tests.status, passed: Number(tests.stdout.match(/# pass (\d+)/)?.[1]),
+        failed: Number(tests.stdout.match(/# fail (\d+)/)?.[1]) };
+    if (!Number.isFinite(report.tests.failed)) throw Error("No TAP summary");
+    required(["scripts/build.js"]);
+    report.build = true;
+    report.bundleSha256 = hash(read("dist/index.js"));
+    const relocated = path.join(project, "isolated", "install", "dist");
+    const cwd = path.join(lab, "other-cwd");
+    fs.mkdirSync(cwd);
+    fs.cpSync(path.join(project, "dist"), relocated, { recursive: true });
+    // No ancestor package.json two levels above dist. Dependencies resolve via project.
+    const launch = spawnSync(process.execPath, [...guarded, path.join(relocated, "index.js")],
+        { cwd, env, encoding: "utf8", windowsHide: true, timeout: 5000 });
+    report.relocatedStartup = /Cannot find module ['"]\.\.\/\.\.\/package\.json/.test(launch.stderr)
+        ? "missing ancestor package.json" : launch.error?.code || "exit " + launch.status;
+    const raw = required(["scripts/phase00/probes.mjs"]);
+    report.probes = JSON.parse(raw.match(/^PHASE00=(.+)$/m)[1]);
+    report.status = "completed";
+    console.log(JSON.stringify(report, null, 2));
+    // A measured failure is not a passing acceptance test.
+    if (tests.status !== 0 || report.productionAudit.total || launch.status !== 0 ||
+        Object.values(report.probes).some(p => !p.pass)) process.exitCode = 1;
+} catch (error) {
+    console.error(error.message);
+    process.exitCode = 2;
+} finally {
+    save("baseline.json", report);
+    if (path.dirname(lab) === temp && path.basename(lab).startsWith("ems-phase00-") &&
+        fs.existsSync(path.join(lab, ".phase00"))) {
+        fs.rmSync(lab, { recursive: true, force: true, maxRetries: 3 });
+    }
+}

@@ -1,0 +1,117 @@
+# EMS Agent (V2)
+
+Background agent that runs on an endpoint device, tracks active-window
+activity locally, and syncs it with an EMS server. Also registers the
+device with the server and sends periodic heartbeats with basic system info.
+
+## Quick start (isolated Windows lab only)
+
+Use Node 24 with matching native dependencies. For a new lab only, use the
+loopback example and synthetic credentials. Never overwrite a provisioned
+environment or point a test at an existing agent database. See the
+[Phase 01 security notes](PHASE-01.md) before upgrading: legacy credentials
+require repair and the old HTTP defaults now require explicit lab opt-in.
+
+```bash
+npm ci
+cp .env.example .env   # fill in E_TOKEN and your server URLs
+npm run dev             # or: npm start
+```
+
+## Project structure
+
+```
+index.js                     entry point
+src/
+  app.js                      device bootstrap + worker orchestration + graceful shutdown
+  config/index.js             centralized, validated env config
+  constants/                  shared enums (RegistrationStatus, SyncStatus)
+  database/sqlite.js          SQLite schema + connection lifecycle
+  repositories/                data access only (device, activity)
+  collectors/                  raw data collection (active window, system metrics)
+  services/                    business logic + outbound HTTP (device registration/heartbeat, activity sync)
+  workers/                     the three interval loops that tie collectors+services+repositories together
+  utils/                       logger, http client (retry/backoff), worker runner, misc helpers
+scripts/build.js              esbuild bundling for deployment
+tests/                        node:test scaffold
+```
+
+## What the agent does
+
+1. **Device bootstrap** — on startup, ensures a local device record exists
+   (generating a UUID if needed) and registers it with the server using
+   `E_TOKEN` only for a new, pending device. New credentials are bound to
+   the enrolling Windows user. Blocked devices do not automatically re-enroll.
+2. **Activity collector** (every 2s) — polls the active window; on change,
+   closes the previous activity row and opens a new one in SQLite.
+3. **Heartbeat** (every 10s) — if registered, POSTs current OS/CPU/RAM/disk/
+   network info to the server.
+4. **Activity sync** (every 30s) — batches up to 100 unsynced, completed
+   activities and POSTs them to the server, then marks them synced.
+
+## Changes from V1
+
+**Removed dead code** that existed in the original but was never used:
+- `src/startup/bootstrap-clone.js` and `src/queue/event.queue.js` — earlier
+  drafts of `bootstrap.js`/`activity.service.js`, not imported anywhere.
+- An empty, never-implemented `src/api/` directory.
+- 7 collector files (`cpu`/`disk`/`memory`/`network`/`processes`/`time`/
+  `system.info`/`system.exporter`) that were fully built but never wired in —
+  the heartbeat instead duplicated a smaller, slightly different version of
+  the same logic inline. These are now consolidated into
+  `src/collectors/system-metrics.collector.js`, which both device
+  registration and heartbeats use, so there's exactly one implementation.
+- Unused `node-cron` dependency.
+
+**Bug fixes:**
+- `response?.data?.data._id` would throw if `data.data` was ever undefined
+  (only the first `?.` was optional-chained). Fixed to `data?.data?._id`.
+- An activity left open when the agent crashed or was killed stayed open
+  forever — the "currently open" activity only existed in an in-memory
+  variable, so nothing ever closed it on the next run. V2 closes any
+  dangling open activity at startup, and also closes the in-flight activity
+  during graceful shutdown.
+- Activity sync payloads sent a `syncStatus` field that was hardcoded to
+  "unsynced" on every request, including ones that just succeeded —
+  meaningless data now removed from the payload.
+- `npm run build` pointed at a `build.js` that didn't exist. `scripts/build.js`
+  now does a real esbuild bundle of the app code (native deps like
+  `better-sqlite3` stay external and ship via `node_modules`, same as before).
+
+**Resilience:**
+- All outbound HTTP calls (register/heartbeat/sync) now retry with
+  exponential backoff on network errors, 429s, and 5xx responses
+  (`src/utils/http-client.js`).
+- The agent now handles `SIGINT`/`SIGTERM` by stopping all workers, closing
+  out any open activity, and cleanly closing the SQLite connection (WAL
+  checkpoint) before exiting — V1 relied on the OS to kill the process.
+- Config is centralized and validated at startup (`src/config/index.js`)
+  instead of being read ad hoc via `process.env.X` in five different files;
+  a missing `E_TOKEN` now logs a clear warning immediately rather than
+  failing silently later on the first registration attempt.
+- Logger is environment-aware: pretty-printed in development, plain JSON in
+  production (previously always pretty-printed, which is awkward for log
+  aggregation in prod).
+
+## Environment variables
+
+See `.env.example`. All variables the code reads:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `NODE_ENV` | `development` or `production` | `development` |
+| `LOG_LEVEL` | pino log level | `info` (prod) / `debug` (dev) |
+| `E_TOKEN` | bootstrap token for initial registration only | — |
+| `EMS_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins, e.g. `https://ems.example.org` | empty |
+| `EMS_ALLOW_LAB_HTTP` | Allow loopback HTTP in development/test only | false (true in lab example) |
+| `DEVICE_REGISTER_URL` | registration endpoint | `http://localhost:3000/api/devices/register` |
+| `DEVICE_HEARTBEAT_URL` | heartbeat endpoint | `http://localhost:3000/api/devices/heartbeat` |
+| `DEVICE_ACTIVITY_SYNC_URL` | activity bulk-sync endpoint | `http://localhost:3000/api/activities/bulk` |
+| `AGENT_VERSION` | reported to server | `package.json` version |
+
+## Scripts
+
+- `npm run dev` — run with nodemon
+- `npm start` — run once
+- `npm run build` — bundle to `dist/` with esbuild
+- `npm test` — run the (currently minimal) test suite
