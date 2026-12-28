@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. [Phase 11](PHASE-11.md) local benchmarks and forecast implemented; staging and real-time qualification pending. [Phase 12](PHASE-12.md) local diagnostics and incident runbooks implemented; independent drills and fleet routing pending. Phases 05 and 13-15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](phases/PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](phases/PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](phases/PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](phases/PHASE-06.md) implemented in the local lab. [Phase 07](phases/PHASE-07.md) implemented locally. [Phase 02](phases/PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](phases/PHASE-03.md) implemented locally. [Phase 08](phases/PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](phases/PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](phases/PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. [Phase 11](phases/PHASE-11.md) local benchmarks and forecast implemented; staging and real-time qualification pending. [Phase 12](phases/PHASE-12.md) local diagnostics and incident runbooks implemented; independent drills and fleet routing pending. [Phase 13](phases/PHASE-13.md) lab packaging implemented; enterprise signing and independent recovery qualification pending. Phases 05, 14 and 15 remain open.
 
 ## How to execute the plan
 
@@ -38,7 +38,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Security · **Depends on:** 00 for code verification; exposure response starts immediately · **Estimate:** 3–5 days
 
-**Change:** [registration worker](src/workers/registration.worker.js), [device service](src/services/device.service.js), [DPAPI](src/services/dpapi.service.js), [logging](src/utils/logger.js), [HTTP](src/utils/http-client.js).
+**Change:** [registration worker](../src/workers/registration.worker.js), [device service](../src/services/device.service.js), [DPAPI](../src/services/dpapi.service.js), [logging](../src/utils/logger.js), [HTTP](../src/utils/http-client.js).
 
 - [ ] If any prior build ran with real credentials, identify affected devices and copies, restrict access, preserve required incident evidence and coordinate revocation/reissue with the issuer. Track affected and remediated counts without storing tokens in tickets.
 - [x] Remove token, raw response, title, executable path and request-body logging in the agent. Allowlist inventory fields instead of subtracting fields from the enrollment request. Test redaction on nested errors and rotated logs.
@@ -52,14 +52,14 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 00, 04 for packaged tests · **Estimate:** 4–7 days
 
-**Change:** [idle collector](src/collectors/idle.collector.js), [activity collector worker](src/workers/activity-collector.worker.js), [heartbeat collector](src/collectors/heartbeat.collector.js).
+**Change:** [idle collector](../src/collectors/idle.collector.js), [activity collector worker](../src/workers/activity-collector.worker.js), [heartbeat collector](../src/collectors/heartbeat.collector.js).
 
 - [x] Declare the Win32 input structure as in/out, use unsigned tick differences and reject implausible values. Move native initialization into a guarded path. Return unknown on failure, never active by default.
 - [x] Remove the five-second sampling jitter from the two-second local poll. Retain independent network jitter. Record actual elapsed time and missed samples.
 - [x] Model active, idle, locked, disconnected, suspended and unknown. Process Windows session and power notifications, clear stale foreground state and require a fresh observation on resume. Separate interactive-session capture from machine health.
 - [x] Define behavior for fast user switching, RDP reconnect and multiple sessions. Do not attribute a second user's activity to the first user.
 
-**Local evidence:** [Session checks, trace procedure and remaining VM gates](PHASE-02.md).
+**Local evidence:** [Session checks, trace procedure and remaining VM gates](phases/PHASE-02.md).
 
 **Exit evidence:** Timestamped scripted traces covering real input, the five-minute threshold, tick wrap, lock/unlock, sleep, session change, RDP and unavailable APIs. No locked or disconnected interval is classified as active. Reconcile live state with the stored timeline in Phase 03.
 
@@ -67,14 +67,14 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 02, 06 · **Estimate:** 4–6 days
 
-**Change:** [activity repository](src/repositories/activity.repository.js), [live state](src/state/activity.state.js), [startup](src/app.js).
+**Change:** [activity repository](../src/repositories/activity.repository.js), [live state](../src/state/activity.state.js), [startup](../src/app.js).
 
 - [x] Persist a last-confirmed observation checkpoint. Use monotonic elapsed time during a run and UTC timestamps for exchange. Use one precision and one identity rule for live and stored state. Keep process identifiers local and transient.
 - [x] Close and open intervals in one transaction. Break continuity on a backward clock jump or a gap longer than the proposed four seconds at default sampling. Record the missing span as unknown, not idle or work. Tune the threshold against traces.
 - [x] On restart, close at the last durable observation, never restart time. Give a legacy open row without a checkpoint zero confirmed duration and flag uncertainty. Do not silently rewrite previously reported history.
 - [x] Split long sessions at a configurable boundary so an unchanged foreground app does not hide hours of pending history. Avoid overlap, negative durations and cumulative whole-second truncation.
 
-**Local evidence:** [Timeline tests and remaining gates](PHASE-03.md).
+**Local evidence:** [Timeline tests and remaining gates](phases/PHASE-03.md).
 
 **Exit evidence:** After a simulated 12-hour outage, recover 0 seconds without a checkpoint and 20 seconds with a 20-second checkpoint. A second recovery changes nothing. Force-terminate the process, test short switches, midnight, clock changes and resume; quantify missed time separately from credited time.
 
@@ -82,7 +82,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 00 · **Estimate:** 3–5 days
 
-**Change:** [build](scripts/build.js), [manifest](package.json), [configuration](src/config/index.js), [SQLite startup](src/database/sqlite.js), [ignore rules](.gitignore).
+**Change:** [build](../scripts/build.js), [manifest](../package.json), [configuration](../src/config/index.js), [SQLite startup](../src/database/sqlite.js), [ignore rules](../.gitignore).
 
 - [x] Pin the qualified Node 24 runtime and native architecture in development, build and CI. Align engine declarations and build target. Test a clean installation without borrowing previously compiled binaries.
 - [x] Evaluate Preview 1's get-windows replacement and dependency updates on Windows. Verify loading and foreground API behavior before adoption. Review the scoped tar major-version override separately; prefer a compatible upstream dependency. Audit the final production lockfile and assess build-only dependencies separately.
@@ -95,7 +95,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** API · **Depends on:** contract design from 00; integration after 01, 03, 06 and 14's test endpoint · **Estimate:** 5–9 days
 
-**Change:** [sync worker](src/workers/activity-sync.worker.js), [sync service](src/services/activity-sync.service.js), [request signing](src/services/auth.service.js).
+**Change:** [sync worker](../src/workers/activity-sync.worker.js), [sync service](../src/services/activity-sync.service.js), [request signing](../src/services/auth.service.js).
 
 - [ ] Agree on a versioned contract for authenticated device identity, batch correlation, UUIDs, timestamp units, size limits and accepted, duplicate, rejected and omitted events. Specify how identical retries differ from conflicting content under the same UUID.
 - [ ] Keep bulk delivery disabled in the lab until the contract is verified. Keep heartbeat health independent; a successful heartbeat is not an activity receipt. Make disabled delivery visible to the operator and enforce Phase 08 limits.
@@ -108,14 +108,14 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 04 and Phase 01's credential model · **Estimate:** 4–6 days
 
-**Change:** [schema initialization](src/database/sqlite.js), [migrations](src/database/migrations.js), [maintenance](src/database/maintenance.js).
+**Change:** [schema initialization](../src/database/sqlite.js), [migrations](../src/database/migrations.js), [maintenance](../src/database/maintenance.js).
 
 - [x] Before the first change to an existing DB, create a restricted SQLite-consistent snapshot that includes committed WAL records. Check free space, integrity, expected tables, counts and UUID sets. Block migration if the required snapshot fails. A post-cleanup snapshot is not an original rollback image.
 - [x] Treat pre-cleanup snapshots as sensitive incident material. Remove forbidden legacy inventory fields from active data, validate queued records against current policy, and define restricted retention and disposal of old copies.
 - [x] Add versioned migrations for missing device secrets, activity checkpoints, queue states and consistent timestamps. Enforce UUID uniqueness on fresh and upgraded DBs even when the column exists. Report duplicate conflicts without deleting records.
 - [x] Restrict pruning to owned backup names in the intended directory. Test retention at exact UTC cutoffs with production repository functions. Persist maintenance schedules across restarts.
 
-**Local evidence:** [Recovery drill and remaining gates](PHASE-06.md).
+**Local evidence:** [Recovery drill and remaining gates](phases/PHASE-06.md).
 
 **Exit evidence:** Restore into an empty directory and start the compatible build offline. Compare identity, pending IDs, counts and integrity with the source. Test WAL-only commits, duplicate IDs, missing columns, corruption, interrupted migration, insufficient disk and a neighboring unrelated file. Show idempotent rerun and no unauthorized uploads after restore.
 
@@ -123,12 +123,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 04 · **Estimate:** 2–4 days
 
-- [x] Replace self-awaited stop with a runner completion result. Include registration in [application shutdown](src/app.js). Replace fallback CommonJS calls with ESM imports.
+- [x] Replace self-awaited stop with a runner completion result. Include registration in [application shutdown](../src/app.js). Replace fallback CommonJS calls with ESM imports.
 - [x] Acquire a single-instance guard for the intended data root before migration or recovery. Test abnormal termination and restart; do not rely on a stale PID file alone.
 - [x] Propagate cancellation to network requests and retry sleeps. Stop scheduling, finish safe writes, checkpoint observed activity, close storage and flush logs under a defined deadline.
-- [x] Fix [runner status](src/utils/worker.js) so a handled failure does not reset counters. Use capped progressive retry delays, randomized network startup and a distinct terminal state for revoked credentials.
+- [x] Fix [runner status](../src/utils/worker.js) so a handled failure does not reset counters. Use capped progressive retry delays, randomized network startup and a distinct terminal state for revoked credentials.
 
-**Local evidence:** [Shutdown tests and limitations](PHASE-07.md).
+**Local evidence:** [Shutdown tests and limitations](phases/PHASE-07.md).
 
 **Exit evidence:** Duplicate launch cannot mutate the DB. Registration settles without deadlock. Termination during enrollment, sync and sleep respects the proposed 15-second budget or records a controlled timeout; no write occurs after DB close. Restart recovers safely.
 
@@ -141,7 +141,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 - [x] Close the current interval and show why collection paused. Continue safe health reporting and queue drain when possible. Do not silently delete pending data or backfill paused time as activity.
 - [x] Suppress expensive maintenance under pressure. Handle write failures between capacity checks. Keep maintenance from blocking foreground sampling for extended periods.
 
-**Local evidence:** [Storage limits, measured outage coverage and remaining lab gates](PHASE-08.md).
+**Local evidence:** [Storage limits, measured outage coverage and remaining lab gates](phases/PHASE-08.md).
 
 **Exit evidence:** Exercise thresholds in both directions, prolonged server outage, disabled bulk, large rows, full test volume, WAL growth and reconnect. Verify hysteresis, visible gaps, no pending-row loss and eventual recovery. Document measured offline hours, not just a record limit.
 
@@ -154,7 +154,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 - [x] Provide a visible status, collection notice, decline path, permitted pause or break controls and an explanation of unavailable or unknown periods. Test first launch, policy changes and shared devices.
 - [x] Decide explicitly whether offline capture is permitted. For the preview lab, require affirmative participation and successful authorized heartbeat before capture; define authorization expiry and stop on revocation. Do not infer indefinite permission from one prior heartbeat.
 
-**Local evidence:** [Preview controls, test results and open approvals](PHASE-09.md). Synthetic endpoint tests only; no organizational approval or server-side erasure is implied.
+**Local evidence:** [Preview controls, test results and open approvals](phases/PHASE-09.md). Synthetic endpoint tests only; no organizational approval or server-side erasure is implied.
 
 **Exit evidence:** Decline, exclusion, off-hours, policy expiry and revoked access produce no new prohibited activity in DB, network payloads or logs. Verify a synthetic access/correction/deletion request across endpoint, server and backups. Reports distinguish foreground observation from work or attendance.
 
@@ -163,11 +163,11 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 **Lead:** QA · **Depends on:** starts at 00; repeated at every milestone · **Estimate:** 4–7 days for shared infrastructure
 
 - [x] Add Windows CI with clean locked install, test, build, relocated startup and clean shutdown. Retain Linux checks for portable logic, not as evidence of Windows behavior.
-- [x] Replace duplicated retention SQL tests with production-path tests and add actual [config validation tests](tests/config.test.js). Exercise fresh and legacy startup rather than migration helpers alone.
+- [x] Replace duplicated retention SQL tests with production-path tests and add actual [config validation tests](../tests/config.test.js). Exercise fresh and legacy startup rather than migration helpers alone.
 - [x] Add controllable clocks, mock HTTP responses, disposable SQLite fixtures and synthetic foreground samples. Keep real Windows and staging-server suites separately labeled.
 - [ ] Publish sanitized results tied to the artifact digest, including failures and skipped cases. Re-run critical journeys on the exact signed candidate after packaging.
 
-**Local evidence:** [Regression map, gate semantics and release checks](PHASE-10.md). CI uploads sanitized per-case results, but staging and signed-candidate execution remain open.
+**Local evidence:** [Regression map, gate semantics and release checks](phases/PHASE-10.md). CI uploads sanitized per-case results, but staging and signed-candidate execution remain open.
 
 **Exit evidence:** Each P0 finding has a named regression test or witnessed manual procedure, with a before/after result. No required Windows, recovery or staging case is skipped. Passing test count alone is not the release criterion.
 
@@ -176,11 +176,11 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 **Lead:** QA/performance · **Depends on:** 05, 08, 10, 12 and staging · **Estimate:** 3–5 days plus soak
 
 - [ ] Agree on CPU, memory, battery, disk, sample latency, server latency and backlog recovery budgets before testing. Measure an idle baseline and representative low-spec and laptop workloads.
-- [x] Model heartbeat and upload traffic separately. At 10,000 devices and mean 12.5-second heartbeat spacing, expect about 800 requests/s. A 100-row batch every 32.5 seconds gives about 185 rows/minute per backlogged device before retries and new arrivals. These are estimates, not demonstrated capacity. The current two-second jitter gives 11 s and 31 s mean spacing; see the [revised forecast](PHASE-11.md).
+- [x] Model heartbeat and upload traffic separately. At 10,000 devices and mean 12.5-second heartbeat spacing, expect about 800 requests/s. A 100-row batch every 32.5 seconds gives about 185 rows/minute per backlogged device before retries and new arrivals. These are estimates, not demonstrated capacity. The current two-second jitter gives 11 s and 31 s mean spacing; see the [revised forecast](phases/PHASE-11.md).
 - [ ] Use synthetic clients against authorized staging. Ramp from small groups to target concurrency; include simultaneous reboot, slow links, proxy failures, throttling, outage and synchronized reconnect. Track p50/p95/p99, queue age, duplicates, memory growth and missing observations.
 - [ ] Run a proposed 72-hour soak. Compare queue drain against incoming rate. For example, 10,000 pending rows at 185 delivered/minute and 25 arriving/minute take about 63 minutes to clear under ideal conditions.
 
-**Local evidence:** [Performance lab, synthetic replay and remaining qualification](PHASE-11.md). The lab does not establish a supported fleet size or replace a witnessed 72-hour soak.
+**Local evidence:** [Performance lab, synthetic replay and remaining qualification](phases/PHASE-11.md). The lab does not establish a supported fleet size or replace a witnessed 72-hour soak.
 
 **Exit evidence:** Publish measured limits, test topology and supported fleet ceiling. No unexplained missing IDs, persistent backlog growth after recovery or resource-budget breaches. Reduce rollout size or change scheduling and rerun on failure.
 
@@ -192,7 +192,7 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 - [x] Provide a redacted local status command and diagnostic export. Exclude credentials, raw DBs, activity content and arbitrary server responses. Bound logs by age and size.
 - [x] Create alerts and runbooks for stale heartbeat, stalled delivery despite healthy heartbeat, disk pause, repeated enrollment failure, migration failure and version drift. Identify first responder and escalation owner.
 
-**Local evidence:** [Operator workflow and fault injection](PHASE-12.md). Receipt reporting is not proof of server durability.
+**Local evidence:** [Operator workflow and fault injection](phases/PHASE-12.md). Receipt reporting is not proof of server durability.
 
 **Exit evidence:** Inject each failure. An operator can identify the affected component, distinguish planned pause from fault and follow a recovery procedure without seeing private activity. Scan exported diagnostics with canary values.
 
@@ -200,10 +200,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Ops · **Depends on:** 04, 06, 07, 09, 10 · **Estimate:** 5–8 days
 
-- [ ] Define supported Windows editions and architectures, interactive user/session model, least-privilege file permissions and enterprise proxy behavior. Verify that a service running outside the interactive desktop is not the sole source of foreground observations.
+- [x] Define supported Windows editions and architectures, interactive user/session model, least-privilege file permissions and enterprise proxy behavior. Verify that a service running outside the interactive desktop is not the sole source of foreground observations.
 - [ ] Build a signed installer with verified publisher, version, digest and dependency inventory. Separate configuration and data from binaries. Reject invalid update signatures and unauthorized downgrade attempts.
-- [ ] Test clean install, repair, upgrade with pending records, interrupted update, rollback and uninstall. Document which data is retained or securely removed and who authorizes removal.
-- [ ] Maintain a known-good **compatible** recovery build. If none exists, use stop-and-preserve rather than reverting to the audited insecure version. Never open a newer schema with an unqualified older binary.
+- [x] Test clean install, repair, upgrade with pending records, interrupted update, rollback and uninstall. Document which data is retained or securely removed and who authorizes removal.
+- [x] Maintain a known-good **compatible** recovery build. If none exists, use stop-and-preserve rather than reverting to the audited insecure version. Never open a newer schema with an unqualified older binary.
+
+**Local evidence:** [Signed lab package, lifecycle and recovery runbook](phases/PHASE-13.md). No verified recovery binary or production publisher is available.
 
 **Exit evidence:** Independent clean-machine install and rollback preserve authorized identity and queued UUIDs, verify signatures and permissions and leave no duplicate processes. Reconcile post-snapshot writes before any restore. Repeat the Phase 10 smoke suite.
 

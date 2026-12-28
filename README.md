@@ -1,14 +1,16 @@
 # EMS Agent (V2)
 
+[Documentation index](docs/README.md) | [Audit](docs/AUDIT.md) | [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | [Phase 13 installer and recovery](docs/phases/PHASE-13.md)
+
 Windows lab agent for machine health and optional foreground app observation.
 **Activity is off by default.** An interactive participant, valid local policy
-and fresh server authorization are required. See [Phase 09](PHASE-09.md)
+and fresh server authorization are required. See [Phase 09](docs/phases/PHASE-09.md)
 for the notice, controls, policy example and server changes. Do not use
 foreground observations as attendance or proof of work.
 
 ## Regression checks
 
-See [Phase 10](PHASE-10.md) for the Windows clean-install and lifecycle gate
+See [Phase 10](docs/phases/PHASE-10.md) for the Windows clean-install and lifecycle gate
 (`npm run test:windows`) and the portable subset (`npm run test:portable`).
 The Windows gate intentionally fails while the Phase 05 partial-receipt
 defect remains. The ordinary unit test command does not cover that probe.
@@ -17,7 +19,7 @@ defect remains. The ordinary unit test command does not cover that probe.
 
 Use `node index.js --status` to read the private health snapshot without
 opening SQLite, or `node index.js --diagnostics <absolute-new-file.json>`
-to create a redacted local support report. See the [operator runbook](PHASE-12.md)
+to create a redacted local support report. See the [operator runbook](docs/phases/PHASE-12.md)
 for exit codes, alert thresholds, escalation and privacy limits.
 
 ## Performance lab
@@ -26,14 +28,14 @@ Run `npm run perf` on the pinned Windows installation for a short paced
 baseline, an accelerated 72-hour SQLite workload and a fixed loopback ramp.
 The separate `npm run perf:soak` uses wall-clock pacing for three days.
 Neither command contacts EMS or measures staging capacity. See the
-[Phase 11 report](PHASE-11.md) for assumptions, budgets and limitations.
+[Phase 11 report](docs/phases/PHASE-11.md) for assumptions, budgets and limitations.
 
 ## Quick start (isolated Windows lab only)
 
 Use Windows x64 and Node 24.24.0 with matching native dependencies. For a new lab only, use the
 loopback example and synthetic credentials. Never overwrite a provisioned
 environment or point a test at an existing agent database. See the
-[Phase 01 security notes](PHASE-01.md) before upgrading: legacy credentials
+[Phase 01 security notes](docs/phases/PHASE-01.md) before upgrading: legacy credentials
 require repair and the old HTTP defaults now require explicit lab opt-in.
 
 ```powershell
@@ -44,9 +46,9 @@ require repair and the old HTTP defaults now require explicit lab opt-in.
 
 The wrapper provisions a project-local Node/npm toolchain if needed. It does
 not change the system Node version. With the pinned Node already selected,
-standard npm commands work too. See [Phase 04](PHASE-04.md) for clean install,
+standard npm commands work too. See [Phase 04](docs/phases/PHASE-04.md) for clean install,
 configuration and preflight. A detected legacy database blocks startup until
-reconciled. Do not delete it or bypass the check. See the [offline recovery drill](PHASE-06.md)
+reconciled. Do not delete it or bypass the check. See the [offline recovery drill](docs/phases/PHASE-06.md)
 for verified snapshots, empty-directory restores and credential review.
 
 ## Project structure
@@ -75,12 +77,12 @@ tests/                        node:test scaffold
    the enrolling Windows user. Blocked devices do not automatically re-enroll.
 2. **Activity collector** (every 2s) checks the agent's own Windows session
    before and after foreground sampling. Only an enrolled, unlocked, active
-   session with current participation and authorization can record an allowed app name. See [Phase 02](PHASE-02.md).
-   Each confirmed sample checkpoints the [activity timeline](PHASE-03.md).
+   session with current participation and authorization can record an allowed app name. See [Phase 02](docs/phases/PHASE-02.md).
+   Each confirmed sample checkpoints the [activity timeline](docs/phases/PHASE-03.md).
 3. **Heartbeat** (every 10s) reports machine health independently of session
    availability. It carries no foreground or idle data. Participating clients request a short-lived grant.
 4. **Activity sync** is disabled by default pending receipt verification.
-   Only isolated fixtures should opt in. [Storage protection](PHASE-08.md)
+   Only isolated fixtures should opt in. [Storage protection](docs/phases/PHASE-08.md)
    pauses collection at the row, byte or free-space threshold. Heartbeats
    report the reason and queue depth even when bulk delivery is off.
 
@@ -115,7 +117,7 @@ tests/                        node:test scaffold
 - Registration and sync retry with
   exponential backoff on network errors, 429s, and 5xx responses
   (`src/utils/http-client.js`). Heartbeat uses one attempt per worker cycle; failure cancels activity authorization.
-- [Worker supervision](PHASE-07.md) limits each data root to one active agent,
+- [Worker supervision](docs/phases/PHASE-07.md) limits each data root to one active agent,
   cancels network retries and gives graceful shutdown a 15-second deadline.
 - Config is centralized and validated at startup (`src/config/index.js`)
   instead of being read ad hoc via `process.env.X` in five different files;

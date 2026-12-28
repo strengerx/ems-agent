@@ -13,6 +13,9 @@
     "build": "node scripts/build.js",
     "test": "node --test tests/*.test.js",
     "test:portable": "node scripts/portable.mjs",
+    "release:prepare": "node scripts/release/prepare.mjs",
+    "release:lab": "node scripts/release/package.mjs lab",
+    "docs:check": "node scripts/check-docs.mjs",
     "perf": "node scripts/phase11/run.mjs",
     "perf:soak": "node scripts/phase11/run.mjs --realtime",
     "test:windows": "node scripts/phase00/run.mjs"

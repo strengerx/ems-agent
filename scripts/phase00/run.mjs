@@ -53,7 +53,7 @@ const report = {
 console.log("Evidence:", output);
 try {
     // Copy only reviewed source classes. Do not recurse through runtime data or node_modules.
-    const files = ["index.js", "package.json", "package-lock.json", ".nvmrc", "scripts/build.js", "scripts/portable.mjs"];
+    const files = ["index.js", "package.json", "package-lock.json", ".nvmrc", "scripts/build.js", "scripts/portable.mjs", "scripts/release/install.mjs"];
     for (const dir of ["src", "tests", "scripts/phase00", "scripts/phase11"]) {
         for (const entry of fs.readdirSync(path.join(source, dir), { recursive: true, withFileTypes: true })) {
             if (entry.isFile() && /\.m?js$/.test(entry.name)) {

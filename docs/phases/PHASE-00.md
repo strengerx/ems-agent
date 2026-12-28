@@ -6,7 +6,7 @@ The baseline measures the original endpoint, not Preview 1. No runtime fixes are
 
 ## Evidence
 
-- [Source archive](output/phase00/ems-phase00-SPdhML/source.zip) · [per-file SHA-256 manifest](output/phase00/ems-phase00-SPdhML/manifest.json) · [machine-readable run](output/phase00/ems-phase00-SPdhML/baseline.json)
+- [Source archive](../../output/phase00/ems-phase00-SPdhML/source.zip) · [per-file SHA-256 manifest](../../output/phase00/ems-phase00-SPdhML/manifest.json) · [machine-readable run](../../output/phase00/ems-phase00-SPdhML/baseline.json)
 - Windows NT 10.0.26300 x64, Node 24.24.0 (ABI 137), npm 11.21.3. The run records the installed versions of all direct dependencies. The lockfile pins the transitive graph.
 - Source digest: `f52ae9e733c221837cd3cbe4648b2f6cdee3ace99b0dcc0a015450adaeacbb2a`. This hashes the compact JSON array of sorted relative-path/SHA-256 pairs, excluding the new harness. It is not a Git revision.
 - Lockfile SHA-256: `75143cf8eddf496104eb185a02ed7174f29c5dbe31c6b45b2c9dad75f1921a59`.
@@ -20,9 +20,9 @@ The baseline measures the original endpoint, not Preview 1. No runtime fixes are
 4. Read the JSON status before interpreting exit codes: **0** = no measured failures, **1** = completed with failing checks, **2** = runner error. This baseline should return **1**. A missing or incomplete report is not a valid result. A startup timeout does not prove healthy startup.
 5. Compare the source and lock digests, test totals, relocation error and seven outcomes below. Record differences and attach only sanitized evidence. Revert the disposable VM after testing. A second reviewer must record their own run before closing Phase 00.
 
-The [runner](scripts/phase00/run.mjs) copies source, tests, build script, package metadata and the harness into a new temporary directory. It creates a blank example token for the build rather than copying environment files. The archive excludes installed modules, databases, backups, logs and previous outputs. The temporary directory is removed on normal completion. No live DB or dependency installation is reused.
+The [runner](../../scripts/phase00/run.mjs) copies source, tests, build script, package metadata and the harness into a new temporary directory. It creates a blank example token for the build rather than copying environment files. The archive excludes installed modules, databases, backups, logs and previous outputs. The temporary directory is removed on normal completion. No live DB or dependency installation is reused.
 
-The [guard](scripts/phase00/guard.mjs) replaces foreground-window imports with a null provider and restricts Node TCP connections in the tested processes to IPv4 loopback. The [probe](scripts/phase00/probes.mjs) verifies the guard, uses synthetic device data and an ephemeral local HTTP listener, and compares native idle readings without retaining actual input timestamps. The guard is **not** OS network isolation and does not sandbox installation scripts. For independent qualification, isolate the VM from real EMS routes and production networks. The relocated build resolves dependencies from the temporary parent project; this is not standalone installer verification.
+The [guard](../../scripts/phase00/guard.mjs) replaces foreground-window imports with a null provider and restricts Node TCP connections in the tested processes to IPv4 loopback. The [probe](../../scripts/phase00/probes.mjs) verifies the guard, uses synthetic device data and an ephemeral local HTTP listener, and compares native idle readings without retaining actual input timestamps. The guard is **not** OS network isolation and does not sandbox installation scripts. For independent qualification, isolate the VM from real EMS routes and production networks. The relocated build resolves dependencies from the temporary parent project; this is not standalone installer verification.
 
 ## Expected failures and owners
 
@@ -41,7 +41,7 @@ The normal suite passed 11/11 and the build succeeded. The production audit repo
 
 ## Integration inventory — static review only
 
-The adjacent server is a **candidate** counterpart, not a verified staging deployment. The [server mounts](<../EMS V2/src/app.js>), [device routes](<../EMS V2/src/modules/device/device.routes.js>), [activity routes](<../EMS V2/src/modules/activity/activity.routes.js>) and [agent-key middleware](<../EMS V2/src/middlewares/agentAuth.js>) were read without starting the service.
+The adjacent server is a **candidate** counterpart, not a verified staging deployment. The [server mounts](<../../../EMS V2/src/app.js>), [device routes](<../../../EMS V2/src/modules/device/device.routes.js>), [activity routes](<../../../EMS V2/src/modules/activity/activity.routes.js>) and [agent-key middleware](<../../../EMS V2/src/middlewares/agentAuth.js>) were read without starting the service.
 
 | Agent default POST path | Candidate server behavior | Decision needed |
 |---|---|---|

@@ -1,0 +1,24 @@
+# EMS Agent documentation
+
+[Project overview](../README.md) | [Original audit](AUDIT.md) | [Implementation plan](IMPLEMENTATION-PLAN.md)
+
+**Rollout: HOLD.** Phase numbers follow the audit, not completion order. Phase 05 delivery receipts remain unresolved. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
+
+| Phase | Topic |
+|---|---|
+| 00 | [Baseline and integration inventory](phases/PHASE-00.md) |
+| 01 | [Enrollment security](phases/PHASE-01.md) |
+| 02 | [Windows idle and session detection](phases/PHASE-02.md) |
+| 03 | [Observed activity and recovery](phases/PHASE-03.md) |
+| 04 | [Windows build portability](phases/PHASE-04.md) |
+| 05 | [Delivery contract and retries - open](IMPLEMENTATION-PLAN.md#phase-05--verify-delivery-and-retry-semantics-with-the-server) |
+| 06 | [SQLite migration, retention and restore](phases/PHASE-06.md) |
+| 07 | [Worker supervision and shutdown](phases/PHASE-07.md) |
+| 08 | [Offline storage limits](phases/PHASE-08.md) |
+| 09 | [Privacy and participant controls](phases/PHASE-09.md) |
+| 10 | [Regression testing and CI](phases/PHASE-10.md) |
+| 11 | [Capacity and performance](phases/PHASE-11.md) |
+| 12 | [Operator alerts and incident runbook](phases/PHASE-12.md) |
+| 13 | [Packaging, signing and recovery](phases/PHASE-13.md) |
+| 14 | [Server and fleet controls - planned](IMPLEMENTATION-PLAN.md#phase-14--complete-server-and-fleet-controls) |
+| 15 | [Independent review and rollout - planned](IMPLEMENTATION-PLAN.md#phase-15--independent-review-pilot-and-rollout) |
