@@ -20,5 +20,5 @@
 | 11 | [Capacity and performance](phases/PHASE-11.md) |
 | 12 | [Operator alerts and incident runbook](phases/PHASE-12.md) |
 | 13 | [Packaging, signing and recovery](phases/PHASE-13.md) |
-| 14 | [Server and fleet controls - planned](IMPLEMENTATION-PLAN.md#phase-14--complete-server-and-fleet-controls) |
+| 14 | [Server and fleet controls - lab only](phases/PHASE-14.md) |
 | 15 | [Independent review and rollout - planned](IMPLEMENTATION-PLAN.md#phase-15--independent-review-pilot-and-rollout) |

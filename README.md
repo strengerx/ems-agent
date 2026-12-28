@@ -1,6 +1,6 @@
 # EMS Agent (V2)
 
-[Documentation index](docs/README.md) | [Audit](docs/AUDIT.md) | [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | [Phase 13 installer and recovery](docs/phases/PHASE-13.md)
+[Documentation index](docs/README.md) | [Audit](docs/AUDIT.md) | [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | [Phase 13 installer and recovery](docs/phases/PHASE-13.md) | [Phase 14 fleet lab](docs/phases/PHASE-14.md)
 
 Windows lab agent for machine health and optional foreground app observation.
 **Activity is off by default.** An interactive participant, valid local policy

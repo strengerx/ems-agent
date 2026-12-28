@@ -15,6 +15,7 @@
     "test:portable": "node scripts/portable.mjs",
     "release:prepare": "node scripts/release/prepare.mjs",
     "release:lab": "node scripts/release/package.mjs lab",
+    "fleet:lab": "node scripts/phase14/drill.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "perf": "node scripts/phase11/run.mjs",
     "perf:soak": "node scripts/phase11/run.mjs --realtime",
