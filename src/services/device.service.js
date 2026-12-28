@@ -57,9 +57,10 @@ export function parseEnrollment(body) {
     return { serverId: data.serverId, token: data.token };
 }
 
-export async function registerDeviceToServer(payload) {
+export async function registerDeviceToServer(payload, signal) {
     if (!payload.enrollmentToken?.trim()) throw new Error("Enrollment credential required");
-    const response = await postWithRetry(config.server.registerUrl, payload);
+    const response = await postWithRetry(config.server.registerUrl, payload, { signal });
+    signal?.throwIfAborted();
     const { serverId, token } = parseEnrollment(response.data);
     if (token === payload.enrollmentToken) throw new Error("Issuer returned bootstrap credential");
     const secret = sealDeviceSecret(token);
@@ -71,7 +72,7 @@ export async function registerDeviceToServer(payload) {
 
 export const buildHeartbeatDetails = () => getFormattedHeartbeatDetails();
 
-export const sendDeviceHeartbeat = async (device, details = {}) => {
+export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
     if (!device) return null;
 
     // Build payload focused on identification + activity/metrics/idle
@@ -106,6 +107,6 @@ export const sendDeviceHeartbeat = async (device, details = {}) => {
     // information (OS, CPU, RAM) should be stored. Heartbeat payloads are
     // transient and can be handled by the server.
     const headers = await buildAuthHeaders("POST", config.server.heartbeatUrl, payload);
-    const response = await postWithRetry(config.server.heartbeatUrl, payload, { timeout: 5_000, headers });
+    const response = await postWithRetry(config.server.heartbeatUrl, payload, { timeout: 5_000, headers, signal });
     return response.data;
 };

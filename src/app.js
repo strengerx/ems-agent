@@ -1,3 +1,6 @@
+import { createShutdown } from "./utils/shutdown.js";
+import { startRegistrationWorker } from "./workers/registration.worker.js";
+import { closeHttpAgents } from "./utils/http-client.js";
 import os from "os";
 import crypto from "crypto";
 
@@ -25,7 +28,6 @@ export async function start() {
     if (!getFirstDevice()) createDevice(crypto.randomUUID(), os.hostname());
 
     logger.info({ msg: "Starting registration worker (background)" });
-    const { startRegistrationWorker } = await import("./workers/registration.worker.js");
     const regWorker = startRegistrationWorker();
 
     logger.info({ msg: "Bootstrapping EMS Agent workers" });
@@ -39,23 +41,18 @@ export async function start() {
         startWalMaintenanceWorker(),
     ];
 
-    let shuttingDown = false;
-
-    const shutdown = async (signal) => {
-        if (shuttingDown) return;
-        shuttingDown = true;
-
-        logger.info({ msg: `Received ${signal}, shutting down gracefully` });
-
-        await Promise.all(workers.map((worker) => worker.stop()));
-        closeDatabase();
-
-        logger.info({ msg: "Shutdown complete" });
-        process.exit(0);
-    };
-
-    process.on("SIGINT", () => shutdown("SIGINT"));
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    const shutdown = createShutdown({
+        workers,
+        close() {
+            closeHttpAgents();
+            closeDatabase();
+        },
+        flush(code) {
+            logger.info({ msg: code ? "Shutdown encountered an error" : "Shutdown complete" });
+            return new Promise((resolve, reject) => logger.flush(err => err ? reject(err) : resolve()));
+        },
+    });
+    for (const signal of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(signal, shutdown);
 
     return { workers, shutdown };
 }

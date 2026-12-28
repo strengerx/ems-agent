@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
 import Database from "better-sqlite3";
 import { schema } from "../src/database/schema.js";
 import { runMigrations } from "../src/database/migrations.js";
@@ -138,7 +139,7 @@ test("maintenance deadlines survive restart and failed jobs remain due", t => {
     } finally { next.close(); }
 });
 
-test("CLI restores to empty private storage; offline startup cannot connect or re-enroll", t => {
+test("CLI restores to empty private storage; offline startup cannot connect or re-enroll", async t => {
     const { migrate } = legacy(t);
     const backup = migrate();
     const project = path.resolve(import.meta.dirname, "..");
@@ -160,6 +161,30 @@ test("CLI restores to empty private storage; offline startup cannot connect or r
     const run = (...args) => spawnSync(process.execPath, args, { cwd, env, encoding: "utf8", timeout: 20000 });
     const build = run("scripts/build.js");
     assert.equal(build.status, 0, build.stderr);
+    // Hold the exact same guard as startup, then simulate abrupt process death.
+    const preflight = run("dist/index.js", "--check");
+    assert.equal(preflight.status, 0, preflight.stderr);
+    const owner = spawn(process.execPath, ["--input-type=module","-e", `
+        import { acquireInstance } from "./src/config/instance.js";
+        acquireInstance(process.env.EMS_DATA_DIR);
+        console.log("locked");
+        setInterval(() => {}, 10000);
+    `], { cwd, env, windowsHide: true });
+    const died = once(owner, "exit");
+    try {
+        const ready = await Promise.race([once(owner.stdout, "data"), died]);
+        assert.equal(String(ready[0]).trim(), "locked");
+        for (const args of [[], ["--restore",backup]]) {
+            const duplicate = run("dist/index.js", ...args);
+            assert.equal(duplicate.status, 1, duplicate.stderr);
+            assert.match(duplicate.stderr, /in use or inaccessible/);
+            assert.equal(fs.existsSync(path.join(target,"agent.db")), false);
+            assert.deepEqual(fs.readdirSync(path.join(target,"backups")), []);
+        }
+    } finally {
+        owner.kill("SIGKILL");
+        await died;
+    }
     const result = run("dist/index.js","--restore",backup);
     assert.equal(result.status, 0, result.stderr);
     assert.match(run("dist/index.js","--restore",backup).stderr, /empty data directory/);

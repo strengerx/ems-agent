@@ -8,6 +8,10 @@ try {
     }
     prepareStorage();
     const [command, file, ...extra] = process.argv.slice(2);
+    if (command !== "--check") {
+        const { acquireInstance } = await import("./src/config/instance.js");
+        process.once("exit", acquireInstance(config.dataDir));
+    }
     if (command === "--restore" || command === "--snapshot") {
         if (!file || extra.length) throw new Error("Invalid recovery arguments");
         const { recover } = await import("./src/database/recovery.js");
@@ -22,7 +26,7 @@ try {
         await start();
     }
 } catch (err) {
-    const reason = /^(Duplicate activity UUID groups:|Insufficient migration space|Backup checksum mismatch|Recovery requires|Legacy storage|Expected Windows|Invalid setting:|Invalid timing:|EMS requires|LOG_DIR|EMS_DATA_DIR)/.test(err.message)
+    const reason = /^(EMS data directory|Duplicate activity UUID groups:|Insufficient migration space|Backup checksum mismatch|Recovery requires|Legacy storage|Expected Windows|Invalid setting:|Invalid timing:|EMS requires|LOG_DIR|EMS_DATA_DIR)/.test(err.message)
         ? err.message : "Check endpoint policy, storage permissions and native dependencies.";
     console.error("EMS startup failed: " + reason);
     process.exitCode = 1;

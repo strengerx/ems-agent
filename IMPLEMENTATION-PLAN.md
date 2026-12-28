@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. Phases 02–03, 05 and 07–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. Phases 02–03, 05 and 08–15 remain open.
 
 ## How to execute the plan
 
@@ -119,10 +119,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 04 · **Estimate:** 2–4 days
 
-- [ ] Replace self-awaited stop with a runner completion result. Include registration in [application shutdown](src/app.js). Replace fallback CommonJS calls with ESM imports.
-- [ ] Acquire a single-instance guard for the intended data root before migration or recovery. Test abnormal termination and restart; do not rely on a stale PID file alone.
-- [ ] Propagate cancellation to network requests and retry sleeps. Stop scheduling, finish safe writes, checkpoint observed activity, close storage and flush logs under a defined deadline.
-- [ ] Fix [runner status](src/utils/worker.js) so a handled failure does not reset counters. Use capped progressive retry delays, randomized network startup and a distinct terminal state for revoked credentials.
+- [x] Replace self-awaited stop with a runner completion result. Include registration in [application shutdown](src/app.js). Replace fallback CommonJS calls with ESM imports.
+- [x] Acquire a single-instance guard for the intended data root before migration or recovery. Test abnormal termination and restart; do not rely on a stale PID file alone.
+- [x] Propagate cancellation to network requests and retry sleeps. Stop scheduling, finish safe writes, checkpoint observed activity, close storage and flush logs under a defined deadline.
+- [x] Fix [runner status](src/utils/worker.js) so a handled failure does not reset counters. Use capped progressive retry delays, randomized network startup and a distinct terminal state for revoked credentials.
+
+**Local evidence:** [Shutdown tests and limitations](PHASE-07.md).
 
 **Exit evidence:** Duplicate launch cannot mutate the DB. Registration settles without deadlock. Termination during enrollment, sync and sleep respects the proposed 15-second budget or records a controlled timeout; no write occurs after DB close. Restart recovers safely.
 

@@ -25,6 +25,7 @@ const isProduction = env === "production";
 // Timing intervals (ms) for the background workers.
 const timings = {
     activityPollIntervalMs: 2_000,
+    networkStartupJitterMs: 1000,
     heartbeatIntervalMs: 10_000,
     heartbeatMaxBackoffMs: 120_000,
     activitySyncIntervalMs: 30_000,

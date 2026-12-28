@@ -141,6 +141,7 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
     const original = axios.post;
     t.after(() => { axios.post = original; });
     config.retry.maxAttempts = 1;
+    config.timings.networkStartupJitterMs = 0;
 
     await t.test("ambiguous or rejected responses cannot enroll", async () => {
         for (const body of [null, {}, { token: issued }, { serverId: " ", token: issued },
@@ -177,16 +178,48 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         let calls = 0;
         const build = async () => payload;
         axios.post = async () => { calls++; throw new Error(canary); };
-        await startRegistrationWorker(build).stop();
+        const retry = startRegistrationWorker(build);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(retry.getStatus().failureCount, 1);
+        await retry.stop();
         assert.equal(getFirstDevice().registered, state.UNREGISTERED);
         axios.post = async () => { calls++; throw { response: { status: 403 } }; };
-        await startRegistrationWorker(build).stop();
+        await startRegistrationWorker(build).done;
         assert.equal(getFirstDevice().registered, state.REPAIR_REQUIRED);
-        await startRegistrationWorker(build).stop();
+        await startRegistrationWorker(build).done;
         assert.equal(calls, 2);
         // Reset only this disposable fixture for the next independent enrollment.
         db.exec("DELETE FROM device");
         createDevice("fixture", "lab");
+    });
+
+    async function interruptRequest(start, key) {
+        const received = Promise.withResolvers();
+        const server = createServer((_req, _res) => received.resolve());
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const saved = config.server[key];
+        config.server[key] = "http://127.0.0.1:" + server.address().port + "/hold";
+        axios.post = original;
+        const worker = start();
+        try {
+            await received.promise;
+            const began = performance.now();
+            await worker.stop();
+            assert.ok(performance.now() - began < 15000);
+            assert.equal(worker.getStatus().state, "stopped");
+            assert.equal(worker.getStatus().failureCount, 0);
+        } finally {
+            server.closeAllConnections();
+            server.close();
+            config.server[key] = saved;
+        }
+    }
+
+    await t.test("shutdown aborts an in-flight enrollment without committing a response", { timeout: 15000 }, async () => {
+        await interruptRequest(() => startRegistrationWorker(async () => payload), "registerUrl");
+        assert.equal(getFirstDevice().registered, state.UNREGISTERED);
+        assert.equal(getFirstDevice().secret, null);
     });
 
     await t.test("CurrentUser DPAPI round trip and nested inventory allowlist", async () => {
@@ -203,8 +236,28 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         }
         assert.throws(() => protectText(null));
         config.enrollToken = "";
-        await startRegistrationWorker().stop();
+        await startRegistrationWorker().done;
         assert.equal(getFirstDevice().registered, state.REGISTERED);
+    });
+
+    await t.test("collector shutdown ends the row at the last observed sample, not stop time", async () => {
+        const { startActivityCollector } = await load("workers/activity-collector.worker.js");
+        const worker = startActivityCollector(async () => ({ app: "fixture", title: "synthetic" }));
+        await new Promise(resolve => setImmediate(resolve));
+        const open = db.prepare("SELECT id FROM activities WHERE ended_at IS NULL").get();
+        assert.ok(open);
+        await new Promise(resolve => setTimeout(resolve, 40));
+        const stopAt = new Date().toISOString();
+        await worker.stop();
+        const row = db.prepare("SELECT ended_at,last_observed_at FROM activities WHERE id=?").get(open.id);
+        assert.equal(row.ended_at, row.last_observed_at);
+        assert.ok(row.ended_at && row.ended_at < stopAt);
+    });
+
+    await t.test("shutdown aborts a signed sync without acknowledging pending rows", { timeout: 15000 }, async () => {
+        db.exec("INSERT INTO activities(device_id,uuid,ended_at) VALUES ('fixture','held-sync',CURRENT_TIMESTAMP)");
+        await interruptRequest(startActivitySyncWorker, "activitySyncUrl");
+        assert.equal(db.prepare("SELECT sync_status FROM activities WHERE uuid='held-sync'").pluck().get(), 0);
     });
 
     await t.test("revocation persists and prevents automatic re-enrollment", async () => {
@@ -214,11 +267,13 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
             throw { response: { status: 401, data: { code: "ERR_DEVICE_REVOKED" } } };
         };
         db.exec("INSERT INTO activities(device_id,uuid,ended_at) VALUES ('fixture','row',CURRENT_TIMESTAMP)");
-        await startActivitySyncWorker().stop();
+        const sync = startActivitySyncWorker();
+        await sync.done;
+        assert.equal(sync.getStatus().state, "revoked");
         assert.equal(getFirstDevice().registered, state.REVOKED);
         config.enrollToken = canary;
-        await startRegistrationWorker().stop();
-        await startActivitySyncWorker().stop();
+        await startRegistrationWorker().done;
+        await startActivitySyncWorker().done;
         assert.equal(attempts, 1);
         assert.throws(getDeviceSecret);
         assert.equal(getFirstDevice().registered, state.REVOKED);
@@ -227,10 +282,72 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
     await t.test("corrupt and unversioned machine blobs are preserved for repair", async () => {
         for (const blob of ["user-v1:invalid", protectText(issued, "LocalMachine")]) {
             db.prepare("UPDATE device SET registered=1, secret=?").run(blob);
-            await startRegistrationWorker().stop();
+            await startRegistrationWorker().done;
             assert.equal(getFirstDevice().registered, state.REPAIR_REQUIRED);
             assert.equal(getFirstDevice().secret, blob);
             assert.throws(getDeviceSecret);
         }
     });
+});
+
+test("retry sleep is abortable and never sends another POST", { timeout: 3000 }, async t => {
+    const saved = { ...config.retry };
+    t.after(() => Object.assign(config.retry, saved));
+    Object.assign(config.retry, { baseDelayMs: 30000, maxDelayMs: 30000, maxAttempts: 3 });
+    const post = t.mock.method(axios, "post", async () => { throw { response: { status: 503 } }; });
+    const controller = new AbortController();
+    const pending = postWithRetry(config.server.registerUrl, {}, { signal: controller.signal });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+    assert.equal(post.mock.callCount(), 1);
+});
+
+test("runner backs off for handled and thrown failures, resets on success and joins sleep", { timeout: 3000 }, async () => {
+    const { startWorker } = await load("utils/worker.js");
+    let runs = 0;
+    const delays = [];
+    const worker = startWorker({
+        name: "fixture", interval: 10, maxBackoff: 30,
+        task: async () => {
+            delays.push(worker.getStatus().nextDelayMs);
+            if (++runs === 1) return { failed: true };
+            if (runs === 2) throw Error("fixture");
+            return { nextIntervalMs: 60000 };
+        },
+    });
+    while (runs < 3) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(delays, [0,20,30]);
+    assert.equal(worker.getStatus().failureCount, 0);
+    await Promise.all([worker.stop(), worker.stop()]);
+    assert.equal(worker.getStatus().state, "stopped");
+    const self = startWorker({ name: "self", interval: 1000, task: async () => self.stop() });
+    await self.done;
+    assert.equal(self.getStatus().isRunning, false);
+});
+
+test("shutdown joins all tasks once before close, flush and exit", async () => {
+    const { createShutdown } = await load("utils/shutdown.js");
+    const events = [];
+    const shutdown = createShutdown({
+        workers: [{ stop: async () => { throw Error("fixture"); } }, {
+            stop: async () => { await new Promise(resolve => setImmediate(resolve)); events.push("write"); },
+        }],
+        close: () => events.push("close"), flush: async () => events.push("flush"),
+        exit: code => events.push(code),
+    });
+    await Promise.all([shutdown(), shutdown()]);
+    assert.deepEqual(events, ["write","close","flush",1]);
+});
+
+test("deadline exits nonzero without closing under a stuck writer", () => {
+    const child = spawnSync(process.execPath, ["--input-type=module","-e",`
+        import { createShutdown } from "./src/utils/shutdown.js";
+        await createShutdown({
+            workers: [{ stop: () => new Promise(() => {}) }],
+            close: () => process.exit(77), deadlineMs: 50,
+        })();
+    `], { cwd: fixture, timeout: 5000, encoding: "utf8" });
+    assert.equal(child.status, 2, child.stderr);
+    assert.match(child.stderr, /deadline exceeded/);
 });

@@ -89,9 +89,8 @@ tests/                        node:test scaffold
 - All outbound HTTP calls (register/heartbeat/sync) now retry with
   exponential backoff on network errors, 429s, and 5xx responses
   (`src/utils/http-client.js`).
-- The agent now handles `SIGINT`/`SIGTERM` by stopping all workers, closing
-  out any open activity, and cleanly closing the SQLite connection (WAL
-  checkpoint) before exiting — V1 relied on the OS to kill the process.
+- [Worker supervision](PHASE-07.md) limits each data root to one active agent,
+  cancels network retries and gives graceful shutdown a 15-second deadline.
 - Config is centralized and validated at startup (`src/config/index.js`)
   instead of being read ad hoc via `process.env.X` in five different files;
   a missing `E_TOKEN` now logs a clear warning immediately rather than

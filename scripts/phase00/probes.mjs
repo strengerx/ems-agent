@@ -97,8 +97,16 @@ try {
     insert.run(randomUUID());
     closeDanglingActivities();
     const sync = startActivitySyncWorker();
-    for (let i = 0; i < 100 && !receipt; i++) await delay(20);
+    // Receipt creation happens on the server, before the client has applied
+    // the response. Stopping then would test cancellation, not delivery.
+    for (let i = 0; i < 500; i++) {
+        const status = sync.getStatus();
+        if (status.lastRun && !status.isRunning) break;
+        await delay(20);
+    }
+    const attempt = sync.getStatus();
     await sync.stop();
+    assert.ok(attempt.lastRun && !attempt.isRunning, "Sync attempt did not settle");
     assert.ok(receipt, "Mock never received a signed two-row batch");
     const delivered = db.prepare("SELECT uuid FROM activities WHERE sync_status=1").pluck().all();
     assert.ok(delivered.includes(receipt), "Acknowledged row not marked");

@@ -13,10 +13,14 @@ export function startActivitySyncWorker() {
     return startWorker({
         name: "Activity Sync",
         interval: config.timings.activitySyncIntervalMs,
-        jitter: 5000,
+        jitter: 2000,
+        startupJitter: config.timings.networkStartupJitterMs,
+        maxBackoff: config.timings.activitySyncMaxBackoffMs,
 
-        task: async () => {
+        task: async signal => {
             const device = getFirstDevice();
+            if (device?.registered === RegistrationStatus.REVOKED) return { stop: true, state: "revoked" };
+            if (device?.registered === RegistrationStatus.REPAIR_REQUIRED) return { stop: true, state: "repair" };
 
             if (device?.registered !== RegistrationStatus.REGISTERED) {
                 logger.debug({
@@ -35,7 +39,8 @@ export function startActivitySyncWorker() {
             }
 
             try {
-                await syncActivitiesToServer(device, activities);
+                await syncActivitiesToServer(device, activities, signal);
+                signal.throwIfAborted();
 
                 markActivitiesSynced(activities.map((activity) => activity.id));
 
@@ -44,22 +49,18 @@ export function startActivitySyncWorker() {
                     count: activities.length,
                 });
             } catch (err) {
+                signal.throwIfAborted();
                 if (err.status === 401 || err.status === 403) {
                     blockEnrollment(device, err.revoked);
                     logger.error({ msg: "Activity sync authorization denied; issuer review required", status: err.status });
-                    return { stop: true };
+                    return { stop: true, failed: true, state: err.revoked ? "revoked" : "repair" };
                 }
                 logger.warn({
                     msg: "Activity sync failed, backing off before retrying",
                     status: err.status,
                 });
 
-                return {
-                    nextIntervalMs: Math.min(
-                        config.timings.activitySyncIntervalMs * 2,
-                        config.timings.activitySyncMaxBackoffMs
-                    ),
-                };
+                return { failed: true };
             }
         },
     });

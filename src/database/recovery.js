@@ -1,3 +1,4 @@
+import { lockName } from "../config/instance.js";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -19,7 +20,7 @@ export function recover(command, file, root) {
             source.close();
         }
     }
-    if (command !== "--restore" || fs.readdirSync(root).some(name => name !== "backups") ||
+    if (command !== "--restore" || fs.readdirSync(root).some(name => name !== "backups" && name !== lockName) ||
         (fs.existsSync(backups) && fs.readdirSync(backups).length)) {
         throw new Error("Recovery requires an empty data directory");
     }

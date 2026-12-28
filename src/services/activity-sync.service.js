@@ -2,7 +2,7 @@ import config from "../config/index.js";
 import { postWithRetry } from "../utils/http-client.js";
 import { buildAuthHeaders } from "./auth.service.js";
 
-export const syncActivitiesToServer = async (device, activities) => {
+export const syncActivitiesToServer = async (device, activities, signal) => {
     if (!device || !activities?.length) {
         return null;
     }
@@ -29,7 +29,7 @@ export const syncActivitiesToServer = async (device, activities) => {
     const response = await postWithRetry(
         config.server.activitySyncUrl,
         payload,
-        { timeout: 15_000, headers }
+        { timeout: 15_000, headers, signal }
     );
 
     return response.data;

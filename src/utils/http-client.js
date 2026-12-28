@@ -3,7 +3,7 @@ import https from "https";
 import axios from "axios";
 import config, { validateDestination } from "../config/index.js";
 import logger from "./logger.js";
-import { sleep } from "./helpers.js";
+import { setTimeout as sleep } from "node:timers/promises";
 import { recordSuccess, recordFailure, isOffline } from "./network-status.js";
 
 const isNetworkError = (err) => !err.response;
@@ -82,9 +82,11 @@ export async function postWithRetry(url, payload, options = {}) {
     let lastError;
 
     while (attempt < maxAttempts) {
+        options.signal?.throwIfAborted();
         attempt += 1;
         try {
             const requestOptions = {
+                signal: options.signal,
                 timeout: options.timeout ?? 10_000,
                 httpAgent,
                 httpsAgent,
@@ -99,9 +101,11 @@ export async function postWithRetry(url, payload, options = {}) {
 
             const response = await axios.post(url, payload, requestOptions);
 
+            options.signal?.throwIfAborted();
             recordSuccess();
             return response;
         } catch (err) {
+            options.signal?.throwIfAborted();
             lastError = err;
             recordFailure(isNetworkError(err));
 
@@ -119,7 +123,7 @@ export async function postWithRetry(url, payload, options = {}) {
                 status: err.response?.status,
             });
 
-            await sleep(delay);
+            await sleep(delay, undefined, { signal: options.signal });
         }
     }
 
@@ -132,6 +136,11 @@ export async function postWithRetry(url, payload, options = {}) {
     error.revoked = [401, 403].includes(status) &&
         ["ERR_AUTH_REVOKED", "ERR_DEVICE_REVOKED", "DEVICE_REVOKED"].includes(code);
     throw error;
+}
+
+export function closeHttpAgents() {
+    httpAgent.destroy();
+    httpsAgent.destroy();
 }
 
 export default { postWithRetry };

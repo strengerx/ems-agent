@@ -89,7 +89,7 @@ try {
     report.affectedPackages = Object.keys(result.vulnerabilities).sort();
     const guard = path.join(project, "scripts/phase00/guard.mjs");
     const guarded = ["--import", pathToFileURL(guard).href];
-    const tests = run([...guarded, "--test", "--test-reporter=tap", "tests/*.test.js"]);
+    const tests = run([...guarded, "--test", "--test-reporter=tap", "tests/*.test.js"], { timeout: 120000 });
     report.tests = { exit: tests.status, passed: Number(tests.stdout.match(/# pass (\d+)/)?.[1]),
         failed: Number(tests.stdout.match(/# fail (\d+)/)?.[1]) };
     if (!Number.isFinite(report.tests.failed)) throw Error("No TAP summary");

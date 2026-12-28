@@ -1,88 +1,72 @@
-import { performance } from "node:perf_hooks"; // NEW
+import { AsyncLocalStorage } from "node:async_hooks";
+import { setTimeout as sleep } from "node:timers/promises";
 import logger from "./logger.js";
 
-/**
- * Runs `task` on a fixed interval until `.stop()` is called.
- */
-export function startWorker({ name, interval, task, jitter = 0, onSuccess, onError, }) {
-    logger.info({ msg: `${name} started` });
+const activeTask = new AsyncLocalStorage();
 
-    let stopped = false;
-    let currentRun = Promise.resolve();
-    let interruptSleep = () => { };
+// Tasks return { stop: true, state? } or { failed: true } for handled errors.
+// The runner owns cancellation, delays and consecutive-failure accounting.
+export function startWorker({ name, interval, task, jitter = 0, startupJitter = 0,
+    maxBackoff = interval, onSuccess, onError }) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const status = { state: "starting", isRunning: false, lastRun: null,
+        lastDuration: 0, failureCount: 0, nextDelayMs: 0 };
+    const wait = ms => sleep(ms, undefined, { signal }).catch(error => {
+        if (!signal.aborted) throw error;
+    });
 
-    // NEW: Worker status
-    const status = {
-        isRunning: false, lastRun: null, lastDuration: 0, failureCount: 0,
-    };
-
-    const interruptibleSleep = (ms) =>
-        new Promise((resolve) => {
-            const timer = setTimeout(resolve, ms);
-
-            interruptSleep = () => { clearTimeout(timer); resolve(); };
-        });
-
-    const loop = async () => {
-        while (!stopped) {
+    async function loop() {
+        if (startupJitter) await wait(Math.random() * startupJitter);
+        while (!signal.aborted) {
+            status.state = "running";
             status.isRunning = true;
             status.lastRun = new Date();
-
             const started = performance.now();
-            let taskResult;
-
-            currentRun = Promise.resolve()
-                .then(task)
-                .then((result) => {
-                    taskResult = result;
-                    status.failureCount = 0;
-                    onSuccess?.();
-                })
-                .catch((err) => {
-                    status.failureCount++;
-
-                    logger.error({
-                        msg: `${name} failed`,
-                        err: err instanceof Error ? err.message : String(err),
-                    });
-
-                    onError?.(err);
-                });
-
-            await currentRun;
-
-            status.lastDuration = Math.round(performance.now() - started);
-            status.isRunning = false;
-            if (stopped || taskResult?.stop === true) break;
-
-            let nextInterval = interval;
-            if (taskResult && typeof taskResult === "object" && typeof taskResult.nextIntervalMs === "number") {
-                nextInterval = taskResult.nextIntervalMs;
-            } else if (typeof taskResult === "number") {
-                nextInterval = taskResult;
+            let result;
+            try {
+                result = await activeTask.run(controller, task, signal);
+            } catch (error) {
+                if (!signal.aborted) {
+                    logger.error({ msg: name + " failed" });
+                    result = { failed: true, error };
+                }
+            } finally {
+                status.lastDuration = Math.round(performance.now() - started);
+                status.isRunning = false;
             }
-
-            const delay = Math.max(0, nextInterval - status.lastDuration) + (jitter > 0 ? Math.random() * jitter : 0);
-            await interruptibleSleep(delay);
+            if (signal.aborted) break;
+            if (result?.failed) {
+                status.failureCount++;
+                onError?.(result.error);
+            } else {
+                status.failureCount = 0;
+                onSuccess?.();
+            }
+            if (result?.stop) {
+                status.state = result.state ?? "completed";
+                return;
+            }
+            const period = typeof result === "number" ? result : result?.nextIntervalMs ?? interval;
+            status.state = result?.failed ? "backoff" : "sleeping";
+            status.nextDelayMs = result?.failed
+                ? Math.min(maxBackoff, interval * 2 ** Math.min(31, status.failureCount) + Math.random() * jitter)
+                : Math.max(0, period - status.lastDuration) + Math.random() * jitter;
+            await wait(status.nextDelayMs);
         }
+        status.state = "stopped";
+    }
 
-        logger.info({ msg: `${name} stopped` });
-    };
-
-    const runningLoop = loop();
-
+    // Defer invocation until the caller owns the handle, even without jitter.
+    const done = Promise.resolve().then(loop).finally(() => { status.nextDelayMs = 0; });
     return {
-        name,
-        stop: async () => {
-            stopped = true;
-            interruptSleep();
-
-            await currentRun;
-            await runningLoop;
+        name, done,
+        stop() {
+            controller.abort();
+            // A legacy task must never join its own promise. External callers always join.
+            return activeTask.getStore() === controller ? Promise.resolve() : done;
         },
-
-        // NEW
-        getStatus() { return { ...status }; },
+        getStatus: () => ({ ...status }),
     };
 }
 

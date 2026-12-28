@@ -31,6 +31,13 @@ const stmts = {
         WHERE id = ? AND sync_status = 0
     `),
 
+    finishObserved: db.prepare(`
+        UPDATE activities SET last_observed_at = max(started_at, @observed),
+            ended_at = max(started_at, @observed),
+            duration = max(0, CAST(round((julianday(@observed) - julianday(started_at)) * 86400000) / 1000 AS INTEGER))
+        WHERE id = @id AND ended_at IS NULL AND sync_status = 0
+    `),
+
     getUnsyncedActivities: db.prepare(`
         SELECT *
         FROM activities
@@ -79,6 +86,8 @@ export const addActivity = (deviceId, appName, windowTitle) => {
 
     return stmts.insertActivity.run(deviceId, appName, windowTitle, uuid);
 };
+
+export const finishObserved = (id, observed) => stmts.finishObserved.run({ id, observed });
 
 export const closeActivity = (activityId) => {
     return stmts.closeActivity.run(SyncStatus.UNSYNCED, activityId);

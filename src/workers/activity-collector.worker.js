@@ -6,11 +6,13 @@ import { getFirstDevice } from "../repositories/device.repository.js";
 import {
     addActivity,
     closeActivity,
+    finishObserved,
 } from "../repositories/activity.repository.js";
 import { setCurrentActivity } from "../state/activity.state.js";
 import { RegistrationStatus } from "../constants/status.constants.js";
 
-export function startActivityCollector() {
+export function startActivityCollector(readActivity = getWindowActivity) {
+    let observed;
     let lastActivity = null;
     let lastActivityId = null;
 
@@ -19,18 +21,20 @@ export function startActivityCollector() {
         interval: config.timings.activityPollIntervalMs,
         jitter: 5000,
 
-        task: async () => {
+        task: async signal => {
             if (getFirstDevice()?.registered !== RegistrationStatus.REGISTERED) {
                 if (lastActivityId) closeActivity(lastActivityId);
                 lastActivity = lastActivityId = null;
                 setCurrentActivity(null);
                 return;
             }
-            const activity = await getWindowActivity();
+            const activity = await readActivity();
+            signal.throwIfAborted();
             const device = getFirstDevice();
 
             if (!activity || device?.registered !== RegistrationStatus.REGISTERED) return;
             // Always keep live state fresh
+            observed = new Date().toISOString();
             setCurrentActivity(activity);
 
             // A new activity is only recorded when a *meaningful* change
@@ -79,8 +83,9 @@ export function startActivityCollector() {
         stop: async () => {
             await worker.stop();
             if (lastActivityId) {
-                closeActivity(lastActivityId);
+                finishObserved(lastActivityId, observed);
                 lastActivityId = null;
+                setCurrentActivity(null);
             }
         },
     };
