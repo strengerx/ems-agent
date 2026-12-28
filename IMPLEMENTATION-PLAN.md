@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. Phases 05 and 11-15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. [Phase 11](PHASE-11.md) local benchmarks and forecast implemented; staging and real-time qualification pending. Phases 05 and 12-15 remain open.
 
 ## How to execute the plan
 
@@ -176,9 +176,11 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 **Lead:** QA/performance · **Depends on:** 05, 08, 10, 12 and staging · **Estimate:** 3–5 days plus soak
 
 - [ ] Agree on CPU, memory, battery, disk, sample latency, server latency and backlog recovery budgets before testing. Measure an idle baseline and representative low-spec and laptop workloads.
-- [ ] Model heartbeat and upload traffic separately. At 10,000 devices and mean 12.5-second heartbeat spacing, expect about 800 requests/s. A 100-row batch every 32.5 seconds gives about 185 rows/minute per backlogged device before retries and new arrivals. These are estimates, not demonstrated capacity.
+- [x] Model heartbeat and upload traffic separately. At 10,000 devices and mean 12.5-second heartbeat spacing, expect about 800 requests/s. A 100-row batch every 32.5 seconds gives about 185 rows/minute per backlogged device before retries and new arrivals. These are estimates, not demonstrated capacity. The current two-second jitter gives 11 s and 31 s mean spacing; see the [revised forecast](PHASE-11.md).
 - [ ] Use synthetic clients against authorized staging. Ramp from small groups to target concurrency; include simultaneous reboot, slow links, proxy failures, throttling, outage and synchronized reconnect. Track p50/p95/p99, queue age, duplicates, memory growth and missing observations.
 - [ ] Run a proposed 72-hour soak. Compare queue drain against incoming rate. For example, 10,000 pending rows at 185 delivered/minute and 25 arriving/minute take about 63 minutes to clear under ideal conditions.
+
+**Local evidence:** [Performance lab, synthetic replay and remaining qualification](PHASE-11.md). The lab does not establish a supported fleet size or replace a witnessed 72-hour soak.
 
 **Exit evidence:** Publish measured limits, test topology and supported fleet ceiling. No unexplained missing IDs, persistent backlog growth after recovery or resource-budget breaches. Reduce rollout size or change scheduling and rerun on failure.
 

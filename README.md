@@ -13,6 +13,14 @@ See [Phase 10](PHASE-10.md) for the Windows clean-install and lifecycle gate
 The Windows gate intentionally fails while the Phase 05 partial-receipt
 defect remains. The ordinary unit test command does not cover that probe.
 
+## Performance lab
+
+Run `npm run perf` on the pinned Windows installation for a short paced
+baseline, an accelerated 72-hour SQLite workload and a fixed loopback ramp.
+The separate `npm run perf:soak` uses wall-clock pacing for three days.
+Neither command contacts EMS or measures staging capacity. See the
+[Phase 11 report](PHASE-11.md) for assumptions, budgets and limitations.
+
 ## Quick start (isolated Windows lab only)
 
 Use Windows x64 and Node 24.24.0 with matching native dependencies. For a new lab only, use the

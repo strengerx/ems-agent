@@ -1,6 +1,6 @@
 # Use the pinned toolchain without changing the system-wide Node installation.
 param(
-    [ValidateSet('install', 'test', 'build', 'check', 'audit', 'baseline')]
+    [ValidateSet('install', 'test', 'build', 'check', 'audit', 'baseline', 'performance', 'soak')]
     [string]$Task = 'test'
 )
 $ErrorActionPreference = 'Stop'
@@ -26,6 +26,8 @@ try {
         'build'    { & $runtime scripts/build.js }
         'check'    { & $runtime index.js --check }
         'audit'    { & $runtime $npm audit }
+        'performance' { & $runtime scripts/phase11/run.mjs }
+        'soak' { & $runtime scripts/phase11/run.mjs --realtime }
         'baseline' { & $runtime scripts/phase00/run.mjs }
     }
     $result = $LASTEXITCODE
