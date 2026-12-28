@@ -59,9 +59,10 @@ export function pruneOldBackups(backupsDir) {
     let deleted = 0;
 
     for (const name of fs.readdirSync(backupsDir)) {
+        if (!/^agent\.db\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.bak$/.test(name)) continue;
         const filePath = path.join(backupsDir, name);
         try {
-            const stat = fs.statSync(filePath);
+            const stat = fs.lstatSync(filePath);
             if (stat.isFile() && stat.mtimeMs < cutoffMs) {
                 fs.unlinkSync(filePath);
                 deleted += 1;

@@ -21,6 +21,7 @@ const read = file => fs.readFileSync(path.join(project, file));
 const save = (file, data) => fs.writeFileSync(path.join(output, file), JSON.stringify(data, null, 2) + "\n");
 const npm = process.env.npm_execpath || path.join(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
 const env = {
+    EMS_DATA_DIR: path.join(lab, "data"),
     EMS_PHASE00_ROOT: lab, NODE_ENV: "test", EMS_ALLOW_LAB_HTTP: "true", LOG_LEVEL: "silent", E_TOKEN: "synthetic-only",
     DEVICE_REGISTER_URL: "http://127.0.0.1:1/register",
     DEVICE_HEARTBEAT_URL: "http://127.0.0.1:1/heartbeat",
@@ -50,7 +51,7 @@ const report = {
 console.log("Evidence:", output);
 try {
     // Copy only reviewed source classes. Do not recurse through runtime data or node_modules.
-    const files = ["index.js", "package.json", "package-lock.json", "scripts/build.js"];
+    const files = ["index.js", "package.json", "package-lock.json", ".nvmrc", "scripts/build.js"];
     for (const dir of ["src", "tests", "scripts/phase00"]) {
         for (const entry of fs.readdirSync(path.join(source, dir), { recursive: true, withFileTypes: true })) {
             if (entry.isFile() && /\.m?js$/.test(entry.name)) {
@@ -72,7 +73,7 @@ try {
     const tar = spawnSync("tar.exe", ["-acf", archive, ...files], { cwd: project, windowsHide: true });
     if (tar.status !== 0) throw Error("Source archive creation failed");
     report.archiveSha256 = hash(fs.readFileSync(archive));
-    // The build copies this template verbatim. Do not export even example credential values.
+    // Do not export even example credential values.
     fs.writeFileSync(path.join(project, ".env.example"), "E_TOKEN=\n");
     report.npm = required([npm, "--version"]).trim();
     console.log("Installing locked dependencies in the temporary project...");
@@ -95,13 +96,22 @@ try {
     required(["scripts/build.js"]);
     report.build = true;
     report.bundleSha256 = hash(read("dist/index.js"));
-    const relocated = path.join(project, "isolated", "install", "dist");
+    const relocated = path.join(lab, "isolated", "install", "dist");
     const cwd = path.join(lab, "other-cwd");
     fs.mkdirSync(cwd);
+    fs.writeFileSync(path.join(cwd, ".env"), "AGENT_VERSION=wrong-directory\n");
+    const sourceCheck = JSON.parse(required([path.join(project, "index.js"), "--check"], { cwd }));
+    if (sourceCheck.version !== pkg.version || sourceCheck.native !== "ok") throw Error("Source check failed");
+    report.sourceCheck = sourceCheck;
     fs.cpSync(path.join(project, "dist"), relocated, { recursive: true });
-    // No ancestor package.json two levels above dist. Dependencies resolve via project.
-    const launch = spawnSync(process.execPath, [...guarded, path.join(relocated, "index.js")],
-        { cwd, env, encoding: "utf8", windowsHide: true, timeout: 5000 });
+    if (!read("package-lock.json").equals(fs.readFileSync(path.join(relocated, "package-lock.json")))) {
+        throw Error("Distribution lockfile mismatch");
+    }
+    required([npm, "ci", "--omit=dev", "--no-fund", "--no-audit"], { cwd: relocated, timeout: 600000 });
+    const launch = run([path.join(relocated, "index.js"), "--check"], { cwd });
+    if (launch.status === 0 && JSON.stringify(JSON.parse(launch.stdout)) !== JSON.stringify(sourceCheck)) {
+        throw Error("Source and bundle checks disagree");
+    }
     report.relocatedStartup = /Cannot find module ['"]\.\.\/\.\.\/package\.json/.test(launch.stderr)
         ? "missing ancestor package.json" : launch.error?.code || "exit " + launch.status;
     const raw = required(["scripts/phase00/probes.mjs"]);

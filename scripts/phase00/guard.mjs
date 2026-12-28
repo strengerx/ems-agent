@@ -19,8 +19,8 @@ net.Socket.prototype.connect = function (...args) {
 
 registerHooks({
     resolve(name, context, next) {
-        if (name === "active-win" || name === "get-windows") {
-            const stub = 'export async function activeWindow(){return null} export default activeWindow';
+        if (name.endsWith("/foreground.windows.js")) {
+            const stub = 'export function readForeground(){return null}';
             return { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(stub) };
         }
         return next(name, context);

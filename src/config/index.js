@@ -1,10 +1,23 @@
 import dotenv from "dotenv";
-import { createRequire } from "module";
+import path from "node:path";
+import os from "node:os";
+import pkg from "../../package.json" with { type: "json" };
 
-dotenv.config({ quiet: true });
+export const bundled = typeof __EMS_BUNDLED__ !== "undefined" && __EMS_BUNDLED__;
+export const installRoot = bundled ? import.meta.dirname : path.resolve(import.meta.dirname, "../..");
+const envFile = process.env.EMS_ENV_FILE || path.join(installRoot, ".env");
+if (!path.isAbsolute(envFile)) throw new Error("EMS_ENV_FILE must be absolute");
+const loaded = dotenv.config({ path: envFile, quiet: true });
+if (loaded.error && (process.env.EMS_ENV_FILE || loaded.error.code !== "ENOENT")) {
+    throw new Error("Cannot read EMS configuration");
+}
 
-const require = createRequire(import.meta.url);
-const pkg = require("../../package.json");
+const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+const dataDir = process.env.EMS_DATA_DIR || path.join(local, "EMS Agent", "V2");
+if (!path.isAbsolute(dataDir) || path.resolve(dataDir) === path.parse(path.resolve(dataDir)).root ||
+    (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(dataDir))) {
+    throw new Error("EMS_DATA_DIR must be a dedicated absolute local directory");
+}
 
 const env = process.env.NODE_ENV || "development";
 const isProduction = env === "production";
@@ -81,13 +94,14 @@ const network = {
 // Log rotation (production only — see utils/logger.js). Keeps the agent's
 // own log file from growing unbounded over a year of continuous uptime.
 const logging = {
-    dir: process.env.LOG_DIR || "logs",
+    dir: path.resolve(dataDir, process.env.LOG_DIR || "logs"),
     fileName: "agent.log",
     maxSizeMb: Number(process.env.LOG_MAX_SIZE_MB || 10),
     retentionDays: Number(process.env.LOG_RETENTION_DAYS || 14),
 };
 
 const config = {
+    dataDir: path.resolve(dataDir),
     env,
     isProduction,
     logLevel: process.env.LOG_LEVEL || (isProduction ? "info" : "debug"),
@@ -134,6 +148,19 @@ export function validateDestination(value, policy = config) {
 }
 
 export function validateConfig() {
+    if (!["development", "test", "production"].includes(config.env)) throw new Error("Invalid NODE_ENV");
+    for (const [key, value] of Object.entries(timings)) {
+        if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647 ||
+            (key.endsWith("IntervalMs") && value < 1000)) throw new Error("Invalid timing: " + key);
+    }
+    for (const [key, value] of Object.entries({ ...retention, logRetention: logging.retentionDays,
+        offlineThreshold: network.offlineThreshold, logSize: logging.maxSizeMb })) {
+        if (!Number.isSafeInteger(value) || value < 1 || value > 36500) throw new Error("Invalid setting: " + key);
+    }
+    const relativeLog = path.relative(config.dataDir, logging.dir);
+    if (!relativeLog || relativeLog.startsWith("..") || path.isAbsolute(relativeLog)) {
+        throw new Error("LOG_DIR must be inside EMS_DATA_DIR");
+    }
     for (const url of Object.values(config.server)) validateDestination(url);
 }
 

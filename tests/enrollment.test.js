@@ -9,10 +9,10 @@ import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import axios from "axios";
 
-// The current DB singleton is relative to source. Never load the workspace
-// singleton, or use a real device or a provisioned endpoint for these tests.
+// Never load a real device or a provisioned endpoint for these tests.
 const root = path.resolve(import.meta.dirname, "..");
 const fixture = fs.mkdtempSync(path.join(root, ".enrollment-test-"));
+const dataDir = fixture + "-data";
 fs.cpSync(path.join(root, "src"), path.join(fixture, "src"), {
     recursive: true, filter: file => fs.lstatSync(file).isDirectory() || file.endsWith(".js"),
 });
@@ -21,16 +21,19 @@ const load = file => import(pathToFileURL(path.join(fixture, "src", file)));
 const canary = "synthetic-enrollment-canary";
 Object.assign(process.env, {
     NODE_ENV: "test", EMS_ALLOW_LAB_HTTP: "true", LOG_LEVEL: "silent", E_TOKEN: canary,
+    EMS_DATA_DIR: dataDir, LOG_DIR: "logs",
     NO_PROXY: "*", EMS_ALLOWED_ORIGINS: "",
     DEVICE_REGISTER_URL: "http://127.0.0.1:1/register",
     DEVICE_ACTIVITY_SYNC_URL: "http://127.0.0.1:1/bulk",
 });
+delete process.env.EMS_ENV_FILE;
 const { default: config, validateDestination } = await load("config/index.js");
 const { postWithRetry } = await load("utils/http-client.js");
 const { safeLogRecord } = await load("utils/logger.js");
 let db;
 test.after(() => {
     db?.close();
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 3 });
 });
 
@@ -122,7 +125,7 @@ test("untrusted TLS certificate is rejected before sending enrollment data", asy
 test("Windows enrollment and authorization lifecycle", { skip: process.platform !== "win32" }, async t => {
     const sqlite = await load("database/sqlite.js");
     db = sqlite.default;
-    assert.equal(fs.realpathSync(sqlite.dbPath), fs.realpathSync(path.join(fixture, "agent.db")));
+    assert.equal(fs.realpathSync(sqlite.dbPath), fs.realpathSync(path.join(dataDir, "agent.db")));
     const { createDevice, getFirstDevice } = await load("repositories/device.repository.js");
     const { registerDeviceToServer, parseEnrollment } = await load("services/device.service.js");
     const { getDeviceSecret } = await load("services/device-secret.service.js");

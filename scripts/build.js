@@ -2,7 +2,6 @@ import { build } from "esbuild";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
-import { parse } from "dotenv";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
@@ -12,39 +11,46 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const outDir = path.join(rootDir, "dist");
 
-// Native modules (better-sqlite3, active-win, systeminformation use native
-// bindings/OS calls) can't be bundled — they ship alongside dist/ via their
-// own node_modules entries, same as in a normal `npm install --production`.
+// Keep native dependencies and logging transports external to the JS bundle.
 const externalDeps = Object.keys(pkg.dependencies || {});
 
 async function run() {
-    fs.rmSync(outDir, { recursive: true, force: true });
+    if (process.version !== "v" + pkg.engines.node || process.arch !== "x64" || process.platform !== "win32") {
+        throw new Error("Build requires Windows x64 Node " + pkg.engines.node);
+    }
+    // Never erase arbitrary files (including an operator's .env) in a prior build.
+    fs.mkdirSync(outDir, { recursive: true });
+    const managed = new Set(["index.js", "index.js.map", ".env.example", ".nvmrc", "package.json", "package-lock.json"]);
+    if (fs.lstatSync(outDir).isSymbolicLink() ||
+        fs.readdirSync(outDir, { withFileTypes: true }).some(file => !file.isFile() || !managed.has(file.name))) {
+        throw new Error("Use a clean dist directory; unexpected files or links detected");
+    }
 
     await build({
         entryPoints: [path.join(rootDir, "index.js")],
         bundle: true,
         platform: "node",
-        target: "node18",
+        target: "node24",
+        define: { __EMS_BUNDLED__: "true" },
         format: "esm",
         outfile: path.join(outDir, "index.js"),
         external: externalDeps,
         minify: true,
-        sourcemap: true,
+        sourcemap: false,
     });
 
-    fs.copyFileSync(
-        path.join(rootDir, "package.json"),
-        path.join(outDir, "package.json")
-    );
-    // Serialize parsed values so quoted/multiline bootstrap values cannot leak.
-    const example = parse(fs.readFileSync(path.join(rootDir, ".env.example")));
-    example.E_TOKEN = "";
-    fs.writeFileSync(path.join(outDir, ".env.example"),
-        Object.entries(example).map(([key, value]) => key + "=" + value).join("\n") + "\n");
+    fs.rmSync(path.join(outDir, "index.js.map"), { force: true });
+    for (const file of ["package.json", "package-lock.json", ".nvmrc"]) {
+        fs.copyFileSync(path.join(rootDir, file), path.join(outDir, file));
+    }
+    // Do not copy developer-specific endpoints or credentials into releases.
+    const template = "NODE_ENV=production\nEMS_ALLOWED_ORIGINS=\nE_TOKEN=\n" +
+        "DEVICE_REGISTER_URL=\nDEVICE_HEARTBEAT_URL=\nDEVICE_ACTIVITY_SYNC_URL=\n";
+    fs.writeFileSync(path.join(outDir, ".env.example"), template);
 
     console.log(`Build complete: ${outDir}`);
     console.log(
-        "Run `npm install --omit=dev` inside dist/ before deploying to install native dependencies."
+        "In a clean release directory use npm ci --omit=dev, then node index.js --check."
     );
 }
 

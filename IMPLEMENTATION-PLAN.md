@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. Phases 02–15 remain planned.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. Phases 02–03 and 05–15 remain open.
 
 ## How to execute the plan
 
@@ -80,10 +80,10 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Change:** [build](scripts/build.js), [manifest](package.json), [configuration](src/config/index.js), [SQLite startup](src/database/sqlite.js), [ignore rules](.gitignore).
 
-- [ ] Pin the qualified Node 24 runtime and native architecture in development, build and CI. Align engine declarations and build target. Test a clean installation without borrowing previously compiled binaries.
-- [ ] Evaluate Preview 1's get-windows replacement and dependency updates on Windows. Verify loading and foreground API behavior before adoption. Review the scoped tar major-version override separately; prefer a compatible upstream dependency. Audit the final production lockfile and assess build-only dependencies separately.
-- [ ] Embed version metadata or resolve it relative to the actual artifact. Include a matching lockfile. Separate immutable program files from a per-identity writable data root with restricted permissions; reject ambiguous relative overrides.
-- [ ] Validate numeric ranges and configuration before DB initialization. Detect legacy paths explicitly; if more than one populated DB exists, stop for reconciliation rather than silently choosing or overwriting one.
+- [x] Pin the qualified Node 24 runtime and native architecture in development, build and CI. Align engine declarations and build target. Test a clean installation without borrowing previously compiled binaries.
+- [x] Evaluate Preview 1's get-windows replacement and dependency updates on Windows. Verify loading and foreground API behavior before adoption. Review the scoped tar major-version override separately; prefer a compatible upstream dependency. Audit the final production lockfile and assess build-only dependencies separately.
+- [x] Embed version metadata or resolve it relative to the actual artifact. Include a matching lockfile. Separate immutable program files from a per-identity writable data root with restricted permissions; reject ambiguous relative overrides.
+- [x] Validate numeric ranges and configuration before DB initialization. Detect legacy paths explicitly; if more than one populated DB exists, stop for reconciliation rather than silently choosing or overwriting one.
 
 **Exit evidence:** On a clean VM with no ancestor manifest, source and bundle report the intended version, resolve the same configured data root and launch from another directory. Verify standard-user access, native module loading, lockfile reproducibility and a reviewed dependency report. No release archive contains private runtime data.
 

@@ -48,7 +48,7 @@ function check(name, actual, expected) {
 
 try {
     const { default: db, dbPath, backupsDir } = await import("../../src/database/sqlite.js");
-    assert.equal(dbPath, path.join(root, "agent.db"));
+    assert.equal(dbPath, path.join(process.env.EMS_PHASE00_ROOT, "data", "agent.db"));
     const { registerDeviceToServer } = await import("../../src/services/device.service.js");
     const { createDevice } = await import("../../src/repositories/device.repository.js");
     const { closeDanglingActivities } = await import("../../src/repositories/activity.repository.js");

@@ -6,17 +6,23 @@ device with the server and sends periodic heartbeats with basic system info.
 
 ## Quick start (isolated Windows lab only)
 
-Use Node 24 with matching native dependencies. For a new lab only, use the
+Use Windows x64 and Node 24.24.0 with matching native dependencies. For a new lab only, use the
 loopback example and synthetic credentials. Never overwrite a provisioned
 environment or point a test at an existing agent database. See the
 [Phase 01 security notes](PHASE-01.md) before upgrading: legacy credentials
 require repair and the old HTTP defaults now require explicit lab opt-in.
 
-```bash
-npm ci
-cp .env.example .env   # fill in E_TOKEN and your server URLs
-npm run dev             # or: npm start
+```powershell
+.\scripts\windows.ps1 install
+.\scripts\windows.ps1 test
+.\scripts\windows.ps1 build
 ```
+
+The wrapper provisions a project-local Node/npm toolchain if needed. It does
+not change the system Node version. With the pinned Node already selected,
+standard npm commands work too. See [Phase 04](PHASE-04.md) for clean install,
+configuration and preflight. A detected legacy database blocks startup until
+reconciled. Do not delete it or bypass the check.
 
 ## Project structure
 
@@ -99,7 +105,10 @@ See `.env.example`. All variables the code reads:
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `NODE_ENV` | `development` or `production` | `development` |
+| `NODE_ENV` | `development`, `test` or `production` | `development` |
+| `EMS_ENV_FILE` | Absolute configuration file path supplied by the process | installation-local `.env` |
+| `EMS_DATA_DIR` | Absolute private data directory outside the installation | `%LOCALAPPDATA%\EMS Agent\V2` |
+| `LOG_DIR` | Log directory under the data root | `logs` |
 | `LOG_LEVEL` | pino log level | `info` (prod) / `debug` (dev) |
 | `E_TOKEN` | bootstrap token for initial registration only | — |
 | `EMS_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins, e.g. `https://ems.example.org` | empty |
@@ -111,7 +120,8 @@ See `.env.example`. All variables the code reads:
 
 ## Scripts
 
-- `npm run dev` — run with nodemon
+- `npm run dev` — run with Node watch mode
 - `npm start` — run once
 - `npm run build` — bundle to `dist/` with esbuild
-- `npm test` — run the (currently minimal) test suite
+- `npm test` — run the test suite
+- `node index.js --check` — validate configuration, storage access and native dependencies without starting workers

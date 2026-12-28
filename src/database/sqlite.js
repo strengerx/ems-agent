@@ -1,39 +1,12 @@
-import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import config from "../config/index.js";
+import { prepareStorage } from "../config/storage.js";
 import Database from "better-sqlite3";
 import logger from "../utils/logger.js";
 import { runMigrations } from "./migrations.js";
 
-const srcDbPath = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "agent.db"
-);
-const rootDbPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "..",
-    "agent.db"
-);
-
-let dbPath = rootDbPath;
-
-if (fs.existsSync(srcDbPath) && !fs.existsSync(rootDbPath)) {
-    fs.copyFileSync(srcDbPath, rootDbPath);
-    logger.info({
-        msg: "Migrated SQLite database from src/agent.db to workspace root agent.db",
-        from: srcDbPath,
-        to: rootDbPath,
-    });
-}
-
-if (fs.existsSync(rootDbPath)) {
-    dbPath = rootDbPath;
-} else if (fs.existsSync(srcDbPath)) {
-    dbPath = srcDbPath;
-}
-
+prepareStorage();
+const dbPath = path.join(config.dataDir, "agent.db");
 const backupsDir = path.join(path.dirname(dbPath), "backups");
 
 const db = new Database(dbPath);
