@@ -1,3 +1,4 @@
+import { capacity } from "../database/sqlite.js";
 import config from "../config/index.js";
 import logger from "../utils/logger.js";
 import { startWorker } from "../utils/worker.js";
@@ -28,6 +29,8 @@ export function startHeartbeatWorker() {
             try {
                 const details = await buildHeartbeatDetails();
                 signal.throwIfAborted();
+                details.storage = { ...capacity.health(), bulkEnabled: config.bulkEnabled };
+                if (details.storage.paused) details.activity = null;
                 await sendDeviceHeartbeat(device, details, signal);
 
                 logger.debug({ msg: "Heartbeat sent" });

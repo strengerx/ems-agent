@@ -46,7 +46,7 @@ export function recoverActivities(db, now = Date.now()) {
 // The timeline is owned by the single enrolled collector. Elapsed times are
 // integer monotonic milliseconds. UTC labels are anchored at the first sample
 // of each continuous run; the wire duration remains seconds, including fractions.
-export function createTimeline(db, { segmentMs, maxGapMs }) {
+export function createTimeline(db, { segmentMs, maxGapMs, admit }) {
     if (!Number.isSafeInteger(segmentMs) || segmentMs < 1000 ||
         !Number.isSafeInteger(maxGapMs) || maxGapMs < 1) throw Error("Invalid timeline settings");
     const insert = db.prepare(`INSERT INTO activities
@@ -61,6 +61,7 @@ export function createTimeline(db, { segmentMs, maxGapMs }) {
     let current, boundary;
 
     function open(device, activity, at) {
+        admit?.(device, activity);
         const { lastInsertRowid } = insert.run(device, activity.app ?? null, activity.title ?? null,
             randomUUID(), { time: iso(at) });
         return { id: lastInsertRowid, start: at, device, activity };
@@ -116,10 +117,16 @@ export function createTimeline(db, { segmentMs, maxGapMs }) {
             boundary = result.boundary;
             return current ? { startedAt: current.start, observedAt: wall } : null;
         },
-        interrupt() {
-            if (!current) return;
+        interrupt(reason = "unobserved", since) {
+            if (!current) {
+                if (reason === "pressure" && since != null) {
+                    boundary ??= { end: since, wall: since, tick: Math.round(performance.now()), reason };
+                    boundary.reason = reason;
+                }
+                return;
+            }
             write(current, current.end, true);
-            boundary = { end: current.end, wall: current.wall, tick: current.tick, reason: "unobserved" };
+            boundary = { end: current.end, wall: current.wall, tick: current.tick, reason };
             current = null;
         },
     };

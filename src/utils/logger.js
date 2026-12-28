@@ -53,6 +53,7 @@ function buildTransport() {
 // Only application-authored messages and known numeric measurements may leave
 // the process. Drop entire objects (including Errors) before Pino serializes them.
 const measurements = new Set([
+    "queueRows", "queueBytes", "freeBytes", "pending", "held",
     "attempt", "maxAttempts", "delayMs", "status", "count", "durationMs",
     "offlineDurationMs", "consecutiveFailures", "activitiesDeleted", "snapshotsDeleted",
     "activityRetentionDays", "snapshotRetentionDays", "deleted",

@@ -13,7 +13,7 @@ import logger from "./logger.js";
  * successful request immediately clears the state.
  *
  * Collectors and the SQLite write queue are completely unaffected by this;
- * they keep running regardless (see collectors/*). This module only feeds
+ * collection is gated separately by local storage capacity. This module only feeds
  * network callers (http-client) so they can avoid piling up wasted retries
  * while the device is known to be offline — actual retry cadence is still
  * governed by each worker's own backoff (heartbeat/sync/registration).

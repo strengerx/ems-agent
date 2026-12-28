@@ -21,7 +21,7 @@ const load = file => import(pathToFileURL(path.join(fixture, "src", file)));
 const canary = "synthetic-enrollment-canary";
 Object.assign(process.env, {
     NODE_ENV: "test", EMS_ALLOW_LAB_HTTP: "true", LOG_LEVEL: "silent", E_TOKEN: canary,
-    EMS_DATA_DIR: dataDir, LOG_DIR: "logs",
+    EMS_DATA_DIR: dataDir, LOG_DIR: "logs", EMS_BULK_ENABLED: "true",
     NO_PROXY: "*", EMS_ALLOWED_ORIGINS: "",
     DEVICE_REGISTER_URL: "http://127.0.0.1:1/register",
     DEVICE_ACTIVITY_SYNC_URL: "http://127.0.0.1:1/bulk",
@@ -306,6 +306,73 @@ test("Windows enrollment and authorization lifecycle", { skip: process.platform 
         db.exec("INSERT INTO activities(device_id,uuid,ended_at) VALUES ('fixture','held-sync',CURRENT_TIMESTAMP)");
         await interruptRequest(startActivitySyncWorker, "activitySyncUrl");
         assert.equal(db.prepare("SELECT sync_status FROM activities WHERE uuid='held-sync'").pluck().get(), 0);
+    });
+
+    await t.test("collector stops before reading under pressure, closes and resumes with a gap", { timeout: 5000 }, async () => {
+        const { startActivityCollector } = await load("workers/activity-collector.worker.js");
+        const { createCapacity, MiB } = await load("database/capacity.js");
+        const { getCurrentActivity } = await load("state/activity.state.js");
+        const oldInterval = config.timings.activityPollIntervalMs;
+        config.timings.activityPollIntervalMs = 100;
+        let free = 512, calls = 0;
+        const storage = createCapacity(db, { root:dataDir, statfs: () => ({ bavail:free, bsize:MiB }) });
+        const worker = startActivityCollector(async () => {
+            calls++;
+            return { app:"pressure-fixture", title:"synthetic" };
+        }, {
+            open: () => ({ id:1, read:() => "interactive" }),
+            subscribe: () => ({ pump() {}, close() {} }),
+            idle: () => ({ isIdle:false }),
+        }, storage);
+        const until = async predicate => {
+            for (let i=0; i<100 && !predicate(); i++) await new Promise(resolve => setTimeout(resolve,10));
+            assert.ok(predicate());
+        };
+        try {
+            await until(() => !!getCurrentActivity());
+            free = 250;
+            await until(() => worker.getStatus().storage.paused);
+            assert.equal(getCurrentActivity(),null);
+            assert.equal(db.prepare("SELECT count(*) FROM activities WHERE ended_at IS NULL").pluck().get(),0);
+            const previous = calls;
+            free = 350;
+            await new Promise(resolve => setTimeout(resolve,150));
+            assert.equal(calls,previous);
+            free = 384;
+            await until(() => calls > previous);
+            assert.equal(worker.getStatus().storage.paused,false);
+            assert.ok(db.prepare("SELECT missed_ms FROM activity_gaps WHERE reason='pressure'").pluck().get() > 0);
+        } finally {
+            await worker.stop();
+            config.timings.activityPollIntervalMs = oldInterval;
+        }
+    });
+
+    await t.test("disabled delivery sends nothing; enabled drain continues during storage pause", async () => {
+        const { capacity } = sqlite;
+        const count = () => db.prepare("SELECT count(*) FROM activities WHERE sync_status=0").pluck().get();
+        const pending = count();
+        assert.ok(pending > 0);
+        let calls = 0;
+        axios.post = async (_, rows) => {
+            calls++;
+            return { data: { data: { activities: rows.map(({ uuid }) => ({ uuid })) } } };
+        };
+        config.bulkEnabled = false;
+        const disabled = startActivitySyncWorker();
+        await disabled.done;
+        assert.equal(disabled.getStatus().state,"disabled");
+        assert.equal(calls,0);
+        assert.equal(count(),pending);
+        config.bulkEnabled = true;
+        capacity.failed({ code:"SQLITE_FULL" });
+        assert.equal(capacity.check().paused,true);
+        const sync = startActivitySyncWorker();
+        await new Promise(resolve => setImmediate(resolve));
+        await sync.stop();
+        assert.equal(calls,1);
+        assert.equal(count(),0);
+        assert.equal(capacity.check().queueRows,0);
     });
 
     await t.test("revocation persists and prevents automatic re-enrollment", async () => {

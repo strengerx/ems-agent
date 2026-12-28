@@ -89,7 +89,7 @@ test("full disk, unavailable backup directory and newer version block migration"
     assert.throws(migrate, /newer agent/);
 });
 
-test("pruning spares neighbors, rejects corrupted pairs and invalid SQLite", t => {
+test("pruning spares neighbors, rejects corrupted pairs and invalid SQLite", async t => {
     const { root, migrate, file } = legacy(t);
     const backup = migrate();
     const other = path.join(root, "backups", "agent.db.2000-01-01T00-00-00-000Z.bak");
@@ -97,7 +97,7 @@ test("pruning spares neighbors, rejects corrupted pairs and invalid SQLite", t =
     const second = recover("--snapshot", file, root);
     fs.appendFileSync(second, "damage");
     for (const f of [backup, second, other]) fs.utimesSync(f, 1, 1);
-    assert.equal(pruneOldBackups(root, 30), 1);
+    assert.equal(await pruneOldBackups(root, 30), 1);
     assert.ok(!fs.existsSync(backup) && !fs.existsSync(backup + ".sha256"));
     assert.equal(fs.readFileSync(other, "utf8"), "unrelated");
     const target = path.join(root, "restore");

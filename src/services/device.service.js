@@ -90,6 +90,7 @@ export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
         activity: details.activity ?? null,
         metrics: details.metrics ?? null,
         idle: details.idle ?? null,
+        storage: details.storage,
     };
 
     // Prefer the server-assigned id; fall back to our own deviceId.

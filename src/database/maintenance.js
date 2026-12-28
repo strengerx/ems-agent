@@ -1,73 +1,52 @@
-import logger from "../utils/logger.js";
-import config from "../config/index.js";
+import { setImmediate as yieldTurn } from "node:timers/promises";
+import { MiB } from "./capacity.js";
 import { purgeSyncedActivitiesOlderThan, purgeSyncedSnapshotsOlderThan } from "../repositories/retention.repository.js";
 
-export function runRetentionSweep(db, now = Date.now()) {
+// Bound rows examined, not just rows deleted. Never hold a writer across a yield.
+export async function runRetentionSweep(db, retention, canContinue, now = Date.now()) {
     const cutoff = days => new Date(now - days * 86400000).toISOString();
-    return db.transaction(() => ({
-        gapsResult: db.prepare("DELETE FROM activity_gaps WHERE ended_at < ?")
-            .run(cutoff(config.retention.activityRetentionDays)),
-        activitiesResult: purgeSyncedActivitiesOlderThan(db, cutoff(config.retention.activityRetentionDays)),
-        snapshotsResult: purgeSyncedSnapshotsOlderThan(db, cutoff(config.retention.snapshotRetentionDays)),
-    }))();
+    const expired = cutoff(retention.activityRetentionDays);
+    for (const [table, purge, date] of [
+        ["activities", purgeSyncedActivitiesOlderThan, expired],
+        ["system_snapshots", purgeSyncedSnapshotsOlderThan, cutoff(retention.snapshotRetentionDays)],
+        ["activity_gaps", (db, date, start, end) =>
+            db.prepare("DELETE FROM activity_gaps WHERE id>? AND id<=? AND ended_at<?").run(start,end,date), expired],
+    ]) {
+        const next = db.prepare(`SELECT max(id) FROM
+            (SELECT id FROM ${table} WHERE id>? ORDER BY id LIMIT 256)`).pluck();
+        let start = 0;
+        for (;;) {
+            if (!canContinue()) return false;
+            const end = next.get(start);
+            if (end == null) break;
+            purge(db, date, start, end);
+            start = end;
+            await yieldTurn();
+        }
+    }
+    return true;
 }
 
-/**
- * Requirement #7: SQLite WAL maintenance.
- *
- * `wal_checkpoint(TRUNCATE)` copies WAL contents back into the main DB file
- * and then truncates the WAL file to zero bytes, instead of just resetting
- * it to the start (the default checkpoint behavior). Without this, WAL
- * mode's -wal file can grow indefinitely on a long-running writer — this
- * agent writes activity rows roughly every couple of seconds, continuously,
- * for the agent's entire lifetime.
- *
- * TRUNCATE checkpoints require no other connections to be mid-transaction;
- * this process is the only writer, and the operation itself is normally a
- * few milliseconds, so it's run frequently and cheaply rather than risking
- * WAL growth between rarer runs.
- */
+export function maintenancePolicy(metrics, collecting) {
+    const safe = !metrics.paused && !metrics.metricsUnavailable && metrics.freeBytes >= 384 * MiB;
+    return {
+        checkpoint: safe && metrics.walBytes <= 16 * MiB,
+        analyze: safe,
+        vacuum: safe && !collecting && metrics.databaseBytes <= 16 * MiB &&
+            metrics.freeBytes >= 384 * MiB + 2 * metrics.databaseBytes,
+    };
+}
+
 export function runWalCheckpoint(db) {
-    const startedAt = Date.now();
-    const result = db.pragma("wal_checkpoint(TRUNCATE)");
-    logger.debug({
-        msg: "WAL checkpoint complete",
-        result,
-        durationMs: Date.now() - startedAt,
-    });
-    return result;
+    // Do not wait for readers or a writer to release the WAL.
+    return db.pragma("wal_checkpoint(PASSIVE)");
 }
 
-/**
- * ANALYZE refreshes SQLite's query planner statistics. Cheap relative to
- * VACUUM, but still only needed occasionally since this agent's query
- * patterns (and roughly how much data exists) don't change quickly.
- */
 export function runAnalyze(db) {
-    const startedAt = Date.now();
+    db.pragma("analysis_limit=400");
     db.exec("ANALYZE");
-    logger.info({ msg: "ANALYZE complete", durationMs: Date.now() - startedAt });
 }
 
-/**
- * VACUUM rebuilds the database file to reclaim space freed by the
- * retention sweep's deletes and defragment it. This is the heaviest of the
- * maintenance operations and, being synchronous (better-sqlite3, same as
- * everything else in this codebase), briefly blocks the event loop for its
- * duration — see the risk assessment in the final report. Retention keeps
- * this database small (bounded by the configured day windows rather than
- * growing forever), which keeps VACUUM's cost bounded too; it's run at most
- * weekly, at a low-traffic point relative to the 2s collector cadence.
- */
 export function runVacuum(db) {
-    const startedAt = Date.now();
     db.exec("VACUUM");
-    logger.info({ msg: "VACUUM complete", durationMs: Date.now() - startedAt });
 }
-
-export default {
-    runRetentionSweep,
-    runWalCheckpoint,
-    runAnalyze,
-    runVacuum,
-};

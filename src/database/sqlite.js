@@ -1,3 +1,4 @@
+import { createCapacity } from "./capacity.js";
 import path from "path";
 import config from "../config/index.js";
 import { prepareStorage } from "../config/storage.js";
@@ -11,9 +12,19 @@ const backupsDir = path.join(path.dirname(dbPath), "backups");
 
 const db = new Database(dbPath);
 
+export let capacity;
 try {
     runMigrations(db, dbPath, backupsDir);
     db.pragma("journal_mode = WAL");
+    db.pragma("journal_size_limit = 16777216"); // Reclaim oversized WAL on reuse, not a hard quota.
+    capacity = createCapacity(db, {
+        root: config.dataDir, logDir: config.logging.dir, byteLimit: config.queueByteLimit,
+        report: status => logger.warn({
+            msg: status.paused ? "Collection paused: " + status.reason : "Collection resumed",
+            ...status,
+        }),
+    });
+    capacity.check();
 } catch (error) {
     db.close();
     throw error;

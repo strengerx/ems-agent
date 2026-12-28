@@ -55,8 +55,10 @@ tests/                        node:test scaffold
    Each confirmed sample checkpoints the [activity timeline](PHASE-03.md).
 3. **Heartbeat** (every 10s) reports machine health independently of session
    availability. It omits stale foreground data, process IDs and paths.
-4. **Activity sync** (every 30s) — batches up to 100 unsynced, completed
-   activities and POSTs them to the server, then marks them synced.
+4. **Activity sync** is disabled by default pending receipt verification.
+   Only isolated fixtures should opt in. [Storage protection](PHASE-08.md)
+   pauses collection at the row, byte or free-space threshold. Heartbeats
+   report the reason and queue depth even when bulk delivery is off.
 
 ## Changes from V1
 
@@ -116,6 +118,8 @@ See `.env.example`. All variables the code reads:
 | `DEVICE_REGISTER_URL` | registration endpoint | `http://localhost:3000/api/devices/register` |
 | `DEVICE_HEARTBEAT_URL` | heartbeat endpoint | `http://localhost:3000/api/devices/heartbeat` |
 | `DEVICE_ACTIVITY_SYNC_URL` | activity bulk-sync endpoint | `http://localhost:3000/api/activities/bulk` |
+| `EMS_BULK_ENABLED` | Enable activity delivery for isolated tests only | false |
+| `EMS_QUEUE_MAX_BYTES` | Estimated pending and quarantined activity budget | 8388608 |
 | `ACTIVITY_SEGMENT_MS` | Maximum foreground segment length in ms (1,000 to 2,147,483,647) | 900000 |
 | `AGENT_VERSION` | reported to server | `package.json` version |
 

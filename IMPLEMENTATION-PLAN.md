@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. Phases 05 and 08–15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. Phases 05 and 09–15 remain open.
 
 ## How to execute the plan
 
@@ -136,10 +136,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** Endpoint · **Depends on:** 03, 06, 07 · **Estimate:** 3–5 days
 
-- [ ] Track rows, oldest pending age, queue bytes, DB/WAL size, backups, logs and free space on the actual data volume. Include quarantine in the budget.
-- [ ] Start with Preview 1's lab thresholds: pause at 10,000 unsynced records **or** below 256 MiB free. Resume only below 8,000 **and** at least 384 MiB free, with the byte budget also satisfied. Set the byte ceiling from measured row sizes and required outage coverage.
-- [ ] Close the current interval and show why collection paused. Continue safe health reporting and queue drain when possible. Do not silently delete pending data or backfill paused time as activity.
-- [ ] Suppress expensive maintenance under pressure. Handle write failures between capacity checks. Keep maintenance from blocking foreground sampling for extended periods.
+- [x] Track rows, oldest pending age, queue bytes, DB/WAL size, backups, logs and free space on the actual data volume. Include quarantine in the budget.
+- [x] Start with Preview 1's lab thresholds: pause at 10,000 unsynced records **or** below 256 MiB free. Resume only below 8,000 **and** at least 384 MiB free, with the byte budget also satisfied. Set the byte ceiling from measured row sizes and required outage coverage.
+- [x] Close the current interval and show why collection paused. Continue safe health reporting and queue drain when possible. Do not silently delete pending data or backfill paused time as activity.
+- [x] Suppress expensive maintenance under pressure. Handle write failures between capacity checks. Keep maintenance from blocking foreground sampling for extended periods.
+
+**Local evidence:** [Storage limits, measured outage coverage and remaining lab gates](PHASE-08.md).
 
 **Exit evidence:** Exercise thresholds in both directions, prolonged server outage, disabled bulk, large rows, full test volume, WAL growth and reconnect. Verify hysteresis, visible gaps, no pending-row loss and eventual recovery. Document measured offline hours, not just a record limit.
 

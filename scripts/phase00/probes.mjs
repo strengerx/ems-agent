@@ -41,6 +41,7 @@ await once(server, "listening");
 const base = "http://127.0.0.1:" + server.address().port;
 process.env.DEVICE_REGISTER_URL = base + routes.register;
 process.env.DEVICE_ACTIVITY_SYNC_URL = base + routes.bulk;
+process.env.EMS_BULK_ENABLED = "true"; // Synthetic loopback receipt probe only.
 const results = {};
 function check(name, actual, expected) {
     results[name] = { actual, expected, pass: actual === expected };

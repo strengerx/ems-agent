@@ -104,6 +104,8 @@ const logging = {
 
 const config = {
     dataDir: path.resolve(dataDir),
+    bulkEnabled: process.env.EMS_BULK_ENABLED === "true",
+    queueByteLimit: Number(process.env.EMS_QUEUE_MAX_BYTES || 8388608),
     env,
     isProduction,
     logLevel: process.env.LOG_LEVEL || (isProduction ? "info" : "debug"),
@@ -150,6 +152,10 @@ export function validateDestination(value, policy = config) {
 }
 
 export function validateConfig() {
+    if (!Number.isSafeInteger(config.queueByteLimit) || config.queueByteLimit < 1024)
+        throw Error("Invalid setting: EMS_QUEUE_MAX_BYTES");
+    if (!["true", "false"].includes(process.env.EMS_BULK_ENABLED ?? "false"))
+        throw Error("Invalid setting: EMS_BULK_ENABLED");
     if (!["development", "test", "production"].includes(config.env)) throw new Error("Invalid NODE_ENV");
     for (const [key, value] of Object.entries(timings)) {
         if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647 ||
