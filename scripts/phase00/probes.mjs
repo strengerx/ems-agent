@@ -1,6 +1,6 @@
 import "./guard.mjs";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -19,8 +19,21 @@ assert.equal(fs.existsSync(".env"), false);
 assert.throws(() => net.connect({ host: "example.invalid", port: 443 }), /blocked/);
 
 const canary = "synthetic-enrollment-only";
-const routes = { register: "/api/devices/register", bulk: "/api/activities/bulk" };
+const issued = "synthetic-issued";
+const routes = { heartbeat: "/api/devices/heartbeat", register: "/api/devices/register", bulk: "/api/activities/bulk" };
 let receipt, registered = false;
+const nonces = new Set();
+function signed(request, raw) {
+    const h = request.headers;
+    const nonce = h["x-nonce"], timestamp = h["x-timestamp"];
+    if (!registered || request.method !== "POST" || h.authorization !== "EMS-HMAC" ||
+        h["x-device-id"] !== "lab" || !nonce || nonces.has(nonce) || !/^\d+$/.test(timestamp)) return false;
+    const canonical = [request.method,request.url,timestamp,nonce,
+        createHash("sha256").update(raw).digest("hex")].join("\n");
+    if (h["x-signature"] !== createHmac("sha256",issued).update(canonical).digest("hex")) return false;
+    nonces.add(nonce);
+    return true;
+}
 const server = http.createServer(async (request, response) => {
     let raw = "";
     for await (const chunk of request) raw += chunk;
@@ -28,8 +41,16 @@ const server = http.createServer(async (request, response) => {
     response.setHeader("Content-Type", "application/json");
     if (request.url === routes.register && body.enrollmentToken === canary) {
         registered = true;
-        response.end(JSON.stringify({ data: { serverId: "lab", token: "synthetic-issued" } }));
-    } else if (request.url === routes.bulk && body.length === 2 && request.headers["x-signature"]) {
+        response.end(JSON.stringify({ data: { serverId: "lab", token: issued } }));
+    } else if (!signed(request,raw)) {
+        response.writeHead(401).end("{}");
+    } else if (request.url === routes.heartbeat && body.activityPolicy?.revision === "lab" &&
+        !("activity" in body) && !("idle" in body)) {
+        response.end(JSON.stringify({success:true,activityAuthorization:{
+            authorized:true,policyHash:body.activityPolicy.hash,subjectId:"fixture",serverId:"lab",
+            expiresAt:new Date(Date.now()+30000).toISOString(),
+        }}));
+    } else if (request.url === routes.bulk && body.length === 2) {
         receipt = body[0].uuid;
         response.end(JSON.stringify({ data: { activities: [{ uuid: receipt }] } }));
     } else {
@@ -39,6 +60,7 @@ const server = http.createServer(async (request, response) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const base = "http://127.0.0.1:" + server.address().port;
+process.env.DEVICE_HEARTBEAT_URL = base + routes.heartbeat;
 process.env.DEVICE_REGISTER_URL = base + routes.register;
 process.env.DEVICE_ACTIVITY_SYNC_URL = base + routes.bulk;
 process.env.EMS_BULK_ENABLED = "true"; // Synthetic loopback receipt probe only.
@@ -50,7 +72,7 @@ function check(name, actual, expected) {
 try {
     const { default: db, dbPath, backupsDir } = await import("../../src/database/sqlite.js");
     assert.equal(dbPath, path.join(process.env.EMS_PHASE00_ROOT, "data", "agent.db"));
-    const { registerDeviceToServer } = await import("../../src/services/device.service.js");
+    const { registerDeviceToServer, sendDeviceHeartbeat } = await import("../../src/services/device.service.js");
     const { createDevice, getFirstDevice } = await import("../../src/repositories/device.repository.js");
     const { closeDanglingActivities } = await import("../../src/repositories/activity.repository.js");
     const { startWorker } = await import("../../src/utils/worker.js");
@@ -110,10 +132,8 @@ try {
     privacy.join("lab");
     const ticket = privacy.request();
     const device = getFirstDevice();
-    assert.ok(privacy.authorize(ticket,{success:true,activityAuthorization:{
-        authorized:true,policyHash:ticket.hash,subjectId:"fixture",serverId:"lab",
-        expiresAt:new Date(Date.now()+30000).toISOString(),
-    }},device));
+    const reply = await sendDeviceHeartbeat(device,{activityPolicy:{revision:ticket.revision,hash:ticket.hash}});
+    check("signedHeartbeatAuthorized",privacy.authorize(ticket,reply,device),true);
     const end = new Date(Date.now()-86400000);
     end.setHours(12,0,0,0);
     db.prepare("UPDATE activities SET policy_id=?, started_at=?, ended_at=?").run(
@@ -130,6 +150,7 @@ try {
     await sync.stop();
     assert.ok(attempt.lastRun && !attempt.isRunning, "Sync attempt did not settle");
     assert.ok(receipt, "Mock never received a signed two-row batch");
+    check("verifiedHeartbeatAndBulk",nonces.size,2);
     const delivered = db.prepare("SELECT uuid FROM activities WHERE sync_status=1").pluck().all();
     assert.ok(delivered.includes(receipt), "Acknowledged row not marked");
     check("omittedRowsMarkedSynced", delivered.filter(id => id !== receipt).length, 0);

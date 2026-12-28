@@ -7,11 +7,15 @@ import Database from "better-sqlite3";
 
 import { runMigrations } from "../src/database/migrations.js";
 
-function makeFreshDb() {
+function makeFreshDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ems-test-"));
     const dbPath = path.join(dir, "agent.db");
     const backupsDir = path.join(dir, "backups");
     const db = new Database(dbPath);
+    t.after(() => {
+        if (db.open) db.close();
+        fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});
+    });
     db.pragma("journal_mode = WAL");
 
     db.exec(`
@@ -41,8 +45,8 @@ function makeFreshDb() {
     return { db, dbPath, backupsDir, dir };
 }
 
-test("migration adds uuid column and backfills existing rows", () => {
-    const { db, dbPath, backupsDir } = makeFreshDb();
+test("migration adds uuid column and backfills existing rows", t => {
+    const { db, dbPath, backupsDir } = makeFreshDb(t);
 
     // Insert rows *before* migration runs, simulating an existing device
     // upgrading from a pre-uuid schema.
@@ -65,12 +69,10 @@ test("migration adds uuid column and backfills existing rows", () => {
     // A pre-migration backup should have been created.
     assert.ok(fs.existsSync(backupsDir));
     assert.ok(fs.readdirSync(backupsDir).length >= 1);
-
-    db.close();
 });
 
-test("migration is idempotent (safe to run twice)", () => {
-    const { db, dbPath, backupsDir } = makeFreshDb();
+test("migration is idempotent (safe to run twice)", t => {
+    const { db, dbPath, backupsDir } = makeFreshDb(t);
 
     runMigrations(db, dbPath, backupsDir);
     const backupCountAfterFirst = fs.readdirSync(backupsDir).length;
@@ -85,12 +87,10 @@ test("migration is idempotent (safe to run twice)", () => {
 
     const backupCountAfterSecond = fs.readdirSync(backupsDir).length;
     assert.equal(backupCountAfterSecond, backupCountAfterFirst);
-
-    db.close();
 });
 
-test("migration enforces uuid uniqueness going forward", () => {
-    const { db, dbPath, backupsDir } = makeFreshDb();
+test("migration enforces uuid uniqueness going forward", t => {
+    const { db, dbPath, backupsDir } = makeFreshDb(t);
     runMigrations(db, dbPath, backupsDir);
 
     db.prepare(
@@ -102,6 +102,4 @@ test("migration enforces uuid uniqueness going forward", () => {
             "INSERT INTO activities (device_id, app_name, window_title, uuid) VALUES (?, ?, ?, ?)"
         ).run("dev-1", "vscode", "file.js", "duplicate-uuid");
     }, /UNIQUE constraint failed/);
-
-    db.close();
 });

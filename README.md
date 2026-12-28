@@ -6,6 +6,13 @@ and fresh server authorization are required. See [Phase 09](PHASE-09.md)
 for the notice, controls, policy example and server changes. Do not use
 foreground observations as attendance or proof of work.
 
+## Regression checks
+
+See [Phase 10](PHASE-10.md) for the Windows clean-install and lifecycle gate
+(`npm run test:windows`) and the portable subset (`npm run test:portable`).
+The Windows gate intentionally fails while the Phase 05 partial-receipt
+defect remains. The ordinary unit test command does not cover that probe.
+
 ## Quick start (isolated Windows lab only)
 
 Use Windows x64 and Node 24.24.0 with matching native dependencies. For a new lab only, use the

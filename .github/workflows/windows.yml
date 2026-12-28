@@ -1,11 +1,32 @@
-name: Windows agent checks
-on: [push, pull_request]
+name: Agent regression checks
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+
 jobs:
-  verify:
+  portable:
+    name: Portable logic (Linux, no Windows qualification)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run test:portable
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-${{ github.sha }}-${{ github.run_attempt }}
+          path: output/portable.json
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 native, recovery and loopback checks
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,21 +34,12 @@ jobs:
           node-version-file: .nvmrc
           architecture: x64
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm audit --omit=dev
-      - run: npm run build
-      - name: Relocate and check locked production install
-        shell: pwsh
-        run: |
-          $target = Join-Path $env:RUNNER_TEMP 'relocated/install/agent'
-          New-Item -ItemType Directory -Path $target -Force | Out-Null
-          Get-ChildItem -Force dist | Copy-Item -Destination $target
-          Set-Location $target
-          npm ci --omit=dev
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Set-Location $env:RUNNER_TEMP
-          $env:NODE_ENV = 'test'
-          $env:EMS_ALLOW_LAB_HTTP = 'true'
-          $env:EMS_DATA_DIR = Join-Path $env:RUNNER_TEMP 'private-data'
-          node (Join-Path $target 'index.js') --check
+      # This runner installs the locked graph twice in separate temporary
+      # directories, including a production-only install for the moved bundle.
+      - run: npm run test:windows
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-lab-${{ github.sha }}-${{ github.run_attempt }}
+          path: output/phase00/*/baseline.json
+          if-no-files-found: error

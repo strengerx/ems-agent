@@ -2,7 +2,7 @@
 
 **Decision: HOLD organizational rollout.** Start with synthetic data in an isolated Windows lab. The first deliverable is a reproducible baseline and a credential-safe build, not an installer for employees.
 
-**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. Phases 05 and 10-15 remain open.
+**Baseline:** 28 December 2026 · Windows endpoint v2.0.0 · [Phase 00 local evidence](PHASE-00.md) recorded; independent lab qualification remains open. [Phase 01 endpoint changes](PHASE-01.md) implemented; issuer and independent checks pending. [Phase 04](PHASE-04.md) implemented and verified locally; independent VM checks pending. [Phase 06](PHASE-06.md) implemented in the local lab. [Phase 07](PHASE-07.md) implemented locally. [Phase 02](PHASE-02.md) implemented locally; live transition qualification pending. [Phase 03](PHASE-03.md) implemented locally. [Phase 08](PHASE-08.md) implemented locally; physical-volume qualification pending. [Phase 09](PHASE-09.md) endpoint controls implemented locally; owner approval and cross-system verification pending. [Phase 10](PHASE-10.md) automation implemented; hosted, staging and signed-candidate evidence pending. Phases 05 and 11-15 remain open.
 
 ## How to execute the plan
 
@@ -162,10 +162,12 @@ Phase numbers match the independent audit, **not** a strictly serial schedule. S
 
 **Lead:** QA · **Depends on:** starts at 00; repeated at every milestone · **Estimate:** 4–7 days for shared infrastructure
 
-- [ ] Add Windows CI with clean locked install, test, build, relocated startup and clean shutdown. Retain Linux checks for portable logic, not as evidence of Windows behavior.
-- [ ] Replace duplicated retention SQL tests with production-path tests and add actual [config validation tests](tests/config.test.js). Exercise fresh and legacy startup rather than migration helpers alone.
-- [ ] Add controllable clocks, mock HTTP responses, disposable SQLite fixtures and synthetic foreground samples. Keep real Windows and staging-server suites separately labeled.
+- [x] Add Windows CI with clean locked install, test, build, relocated startup and clean shutdown. Retain Linux checks for portable logic, not as evidence of Windows behavior.
+- [x] Replace duplicated retention SQL tests with production-path tests and add actual [config validation tests](tests/config.test.js). Exercise fresh and legacy startup rather than migration helpers alone.
+- [x] Add controllable clocks, mock HTTP responses, disposable SQLite fixtures and synthetic foreground samples. Keep real Windows and staging-server suites separately labeled.
 - [ ] Publish sanitized results tied to the artifact digest, including failures and skipped cases. Re-run critical journeys on the exact signed candidate after packaging.
+
+**Local evidence:** [Regression map, gate semantics and release checks](PHASE-10.md). CI uploads sanitized per-case results, but staging and signed-candidate execution remain open.
 
 **Exit evidence:** Each P0 finding has a named regression test or witnessed manual procedure, with a before/after result. No required Windows, recovery or staging case is skipped. Passing test count alone is not the release criterion.
 

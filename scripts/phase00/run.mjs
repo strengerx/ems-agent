@@ -1,3 +1,4 @@
+import { suitePassed } from "./reporter.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,6 +46,7 @@ function required(args, options) {
     return r.stdout;
 }
 const report = {
+    stage: "prepare", suite: "windows-x64-lab", staging: "not-run", signedCandidate: "not-run",
     timestamp: new Date().toISOString(), windows: os.release(), arch: process.arch,
     node: process.version, abi: process.versions.modules, status: "incomplete",
 };
@@ -77,11 +79,13 @@ try {
     fs.writeFileSync(path.join(project, ".env.example"), "E_TOKEN=\n");
     report.npm = required([npm, "--version"]).trim();
     console.log("Installing locked dependencies in the temporary project...");
+    report.stage = "install";
     required([npm, "ci", "--no-fund", "--no-audit"], { timeout: 600000 });
     report.cleanInstall = true;
     const pkg = JSON.parse(read("package.json"));
     report.dependencies = Object.fromEntries(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
         .map(name => [name, JSON.parse(read("node_modules/" + name + "/package.json")).version]));
+    report.stage = "audit";
     const audit = run([npm, "audit", "--omit=dev", "--json"]);
     const result = JSON.parse(audit.stdout);
     if (!result.metadata?.vulnerabilities) throw Error("No audit result");
@@ -89,13 +93,17 @@ try {
     report.affectedPackages = Object.keys(result.vulnerabilities).sort();
     const guard = path.join(project, "scripts/phase00/guard.mjs");
     const guarded = ["--import", pathToFileURL(guard).href];
-    const tests = run([...guarded, "--test", "--test-reporter=tap", "tests/*.test.js"], { timeout: 120000 });
-    report.tests = { exit: tests.status, passed: Number(tests.stdout.match(/# pass (\d+)/)?.[1]),
-        failed: Number(tests.stdout.match(/# fail (\d+)/)?.[1]) };
-    if (!Number.isFinite(report.tests.failed)) throw Error("No TAP summary");
+    report.stage = "tests";
+    const testFiles = fs.readdirSync(path.join(project,"tests")).filter(name => name.endsWith(".test.js"));
+    const tests = run([...guarded, "--test", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
+        { timeout:180000 });
+    report.tests = { ...JSON.parse(tests.stdout), exit:tests.status };
+    report.tests.pass = suitePassed(report.tests,testFiles);
+    report.stage = "build";
     required(["scripts/build.js"]);
     report.build = true;
     report.bundleSha256 = hash(read("dist/index.js"));
+    report.stage = "relocation";
     const relocated = path.join(lab, "isolated", "install", "dist");
     const cwd = path.join(lab, "other-cwd");
     fs.mkdirSync(cwd);
@@ -114,20 +122,33 @@ try {
     }
     report.relocatedStartup = /Cannot find module ['"]\.\.\/\.\.\/package\.json/.test(launch.stderr)
         ? "missing ancestor package.json" : launch.error?.code || "exit " + launch.status;
+    report.stage = "startup";
+    const relocatedBundle = path.join(relocated,"index.js");
+    assertBundle();
+    // Keep the SQLite addon in a child: Windows locks loaded DLLs until exit.
+    const startup = run(["scripts/phase00/startup.mjs"], { timeout:105000 });
+    report.startup = JSON.parse(startup.stdout);
+    if (startup.status !== 0 || !report.startup.upgradeShutdown) throw Error("Startup drill failed");
+    assertBundle();
+    function assertBundle() {
+        if (hash(fs.readFileSync(relocatedBundle)) !== report.bundleSha256) throw Error("Bundle changed");
+    }
+    report.stage = "probes";
     const raw = required(["scripts/phase00/probes.mjs"]);
     report.probes = JSON.parse(raw.match(/^PHASE00=(.+)$/m)[1]);
+    report.stage = "finished";
     report.status = "completed";
     console.log(JSON.stringify(report, null, 2));
     // A measured failure is not a passing acceptance test.
-    if (tests.status !== 0 || report.productionAudit.total || launch.status !== 0 ||
+    if (!report.tests.pass || report.productionAudit.total || launch.status !== 0 ||
         Object.values(report.probes).some(p => !p.pass)) process.exitCode = 1;
 } catch (error) {
-    console.error(error.message);
+    console.error("Baseline failed during " + report.stage + " (" + error.name + ")");
     process.exitCode = 2;
 } finally {
     save("baseline.json", report);
     if (path.dirname(lab) === temp && path.basename(lab).startsWith("ems-phase00-") &&
         fs.existsSync(path.join(lab, ".phase00"))) {
-        fs.rmSync(lab, { recursive: true, force: true, maxRetries: 3 });
+        fs.rmSync(lab, { recursive: true, force: true, maxRetries: 6 });
     }
 }
