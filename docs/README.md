@@ -29,3 +29,4 @@
 | 20 | [Performance, scalability and live updates](phases/PHASE-20.md) |
 | 21 | [Enterprise fleet reliability](phases/PHASE-21.md) |
 | 22 | [Reporting and analytics](phases/PHASE-22.md) |
+| 23 | [Attendance and work sessions](phases/PHASE-23.md) |

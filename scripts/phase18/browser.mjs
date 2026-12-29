@@ -114,6 +114,12 @@ export async function verifyDashboard({
         };
         await login(admin);
         await text("1 with sync warnings");
+        await page.getByRole("link",{name:"Attendance",exact:true}).click();
+        await text("Not checked in");
+        await page.locator("summary").click();
+        await page.getByLabel("Time zone").fill("Asia/Kolkata");
+        await button("Save schedule").click();
+        await text("Schedule saved.");
         await page.getByRole("link", {name:"Security history"}).click();
         await text("POST auth/login");
         await page.getByRole("link", { name: "Employees", exact: true }).click();
@@ -206,6 +212,8 @@ export async function verifyDashboard({
         assert.equal(await button("Credentials").count(), 0);
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const {checkAttendance} = await import("../phase23/attendance.mjs");
+        await checkAttendance({page,button,text,pass,url,apiCall,managerHeaders,registerEmployee,subject,target});
         assert.deepEqual(errors, []);
         pass("activity filters and pages, role restrictions, mobile viewport and browser errors");
     } finally {

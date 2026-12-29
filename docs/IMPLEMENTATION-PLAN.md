@@ -276,6 +276,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Report definitions and verification](phases/PHASE-22.md) cover observed app time, UTC grouping, access controls and exports. Idle and offline history remain unavailable.
 
+## Phase 23 - Attendance and work sessions
+
+[Attendance and shift setup](phases/PHASE-23.md) covers explicit self-service sessions, monthly exceptions, device connectivity and bundled typography. No attendance is inferred from app or heartbeat gaps.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.
