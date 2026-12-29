@@ -1,0 +1,7 @@
+{
+    "folders": [
+        { "name": "EMS-A V2 — Agent", "path": "." },
+        { "name": "EMS V2 — API", "path": "../EMS V2" },
+        { "name": "EMS-CLIENT-RF — Dashboard", "path": "../EMS-CLIENT-RF" }
+    ]
+}

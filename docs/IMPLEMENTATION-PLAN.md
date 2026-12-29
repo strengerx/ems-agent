@@ -246,6 +246,12 @@ Adjust ring sizes to fleet size and risk; do not expand automatically when time 
 
 **Response:** Freeze promotion. Disable affected collection or delivery as appropriate, preserve the queue and restricted evidence, notify the designated incident owner, and contain credential exposure if relevant. Use the tested recovery build or stop safely. Reconcile local/server UUIDs and policy state. Reproduce the failure, add a regression test and repeat the affected ring before resuming.
 
+## Phase 16 - Unified stack stabilization and individual Git repositories
+
+[Stack baseline](phases/PHASE-16.md). The three components have separate histories, lockfiles
+and verification commands. This engineering baseline does not supersede the Phase 15 HOLD.
+Next: agree shared registration, heartbeat and receipt contracts and test them on the normal API.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.
