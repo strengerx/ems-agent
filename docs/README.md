@@ -28,3 +28,4 @@
 | 19 | [Security and access control](phases/PHASE-19.md) |
 | 20 | [Performance, scalability and live updates](phases/PHASE-20.md) |
 | 21 | [Enterprise fleet reliability](phases/PHASE-21.md) |
+| 22 | [Reporting and analytics](phases/PHASE-22.md) |

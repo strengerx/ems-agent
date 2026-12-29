@@ -272,6 +272,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Shared office and two-node results](phases/PHASE-21.md) cover device budgets, cross-process Socket.IO and retry behavior. Multi-host qualification remains open.
 
+## Phase 22 - Reporting and analytics
+
+[Report definitions and verification](phases/PHASE-22.md) cover observed app time, UTC grouping, access controls and exports. Idle and offline history remain unavailable.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.
