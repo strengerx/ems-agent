@@ -6,6 +6,10 @@ export async function buildAuthHeaders(method, path, body) {
     const deviceId = await getDeviceServerId();
     const secret = await getDeviceSecret(); // decrypted via DPAPI
 
+    return signRequest(method, path, body, deviceId, secret);
+}
+
+export function signRequest(method, path, body, deviceId, secret) {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const nonce = crypto.randomUUID();
 

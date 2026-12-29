@@ -172,7 +172,7 @@ test("v2 upgrade snapshots titles before redacting pending rows without assignin
     try {
         const migrate = () => runMigrations(db,file,path.join(root,"backups"));
         migrate();
-        db.exec("ALTER TABLE activities DROP COLUMN policy_id; PRAGMA user_version=2");
+        db.exec("DROP INDEX idx_queue_scope; ALTER TABLE activities DROP COLUMN policy_id; PRAGMA user_version=2");
         const insert = db.prepare("INSERT INTO activities(device_id,uuid,window_title,sync_status) VALUES ('lab',?,'synthetic',?)");
         for (const state of [0,1,2]) insert.run(crypto.randomUUID(),state);
         const backup = new Database(migrate(),{readonly:true});
@@ -181,6 +181,31 @@ test("v2 upgrade snapshots titles before redacting pending rows without assignin
         } finally { backup.close(); }
         assert.deepEqual(db.prepare("SELECT window_title FROM activities ORDER BY sync_status").pluck().all(),[null,"synthetic",null]);
         assert.equal(db.prepare("SELECT count(policy_id) FROM activities").pluck().get(),0);
+        assert.equal(migrate(),undefined);
+    } finally { db.close(); }
+});
+
+test("existing v3 installs add queue indexes once and avoid history scans", t => {
+    const root = folder(t);
+    const file = path.join(root, "queue.db");
+    const db = new Database(file);
+    try {
+        const migrate = () => runMigrations(db, file, path.join(root, "backups"));
+        migrate();
+        db.exec("DROP INDEX idx_queue_scope; DROP INDEX idx_queue_age");
+        db.exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000)
+            INSERT INTO activities(device_id,uuid,policy_id,ended_at,sync_status)
+            SELECT 'lab',printf('%08x-0000-4000-8000-000000000000',i),'scope',CURRENT_TIMESTAMP,i%2 FROM n`);
+        const age = "SELECT min(julianday(started_at)) FROM activities WHERE sync_status=0";
+        const page = "SELECT id FROM activities WHERE sync_status=0 AND policy_id='scope' AND ended_at IS NOT NULL AND id>0 ORDER BY id LIMIT 100";
+        const before = [db.prepare(age).get(),db.prepare(page).all()];
+        assert.ok(fs.existsSync(migrate()));
+        assert.deepEqual([db.prepare(age).get(),db.prepare(page).all()],before);
+        for (const [sql,index] of [[age,"idx_queue_age"],[page,"idx_queue_scope"]]) {
+            const plan = db.prepare("EXPLAIN QUERY PLAN "+sql).all().map(row=>row.detail).join(" ");
+            assert.ok(plan.includes(index),plan);
+            assert.doesNotMatch(plan,/TEMP B-TREE/);
+        }
         assert.equal(migrate(),undefined);
     } finally { db.close(); }
 });

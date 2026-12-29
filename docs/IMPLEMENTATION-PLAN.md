@@ -264,6 +264,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Security controls and recovery](phases/PHASE-19.md) covers session invalidation, administrative events, replay prevention, privacy enforcement and device credential replacement. Production rollout remains on hold.
 
+## Phase 20 - Performance and scalability
+
+[Local load results and transport decision](phases/PHASE-20.md) cover queue indexes, bulk receipts, Socket.IO and REST reconciliation. Shared-IP capacity and extended staging remain open.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

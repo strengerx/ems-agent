@@ -144,6 +144,17 @@ export async function verifyDashboard({
         });
         await text("44% / 51%");
         await text("Queue empty");
+        const {getIO} = await apiImport("socket/index.js");
+        const browserSocket = [...getIO().sockets.sockets.values()].find(
+            connection => connection.handshake.headers.origin === url);
+        assert.ok(browserSocket);
+        const refreshed = page.waitForResponse(response =>
+            new URL(response.url()).pathname === "/api/devices" && response.status() === 200);
+        browserSocket.conn.close();
+        await text("Polling");
+        await text("Live");
+        await refreshed;
+        pass("Socket.IO transport interruption, REST reconciliation and live reconnect");
         await button("Next page").click();
         await text("Page 2 of 4");
         await page.getByLabel("Search devices").fill("Station 54");

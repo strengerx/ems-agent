@@ -18,6 +18,7 @@
     "release:lab": "node scripts/release/package.mjs lab",
     "recover:device": "powershell.exe -NoProfile -File scripts/phase19/recover.ps1",
     "test:dashboard": "node scripts/phase18/run.mjs",
+    "test:load": "node scripts/phase17/integration.mjs --load",
     "test:stack": "node scripts/phase17/integration.mjs",
     "test:staging:local": "node scripts/phase05/staging.mjs",
     "fleet:lab": "node scripts/phase14/drill.mjs",

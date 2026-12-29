@@ -26,3 +26,4 @@
 | 17 | [Unified API contract and integration](phases/PHASE-17.md) |
 | 18 | [Dashboard operational readiness](phases/PHASE-18.md) |
 | 19 | [Security and access control](phases/PHASE-19.md) |
+| 20 | [Performance, scalability and live updates](phases/PHASE-20.md) |

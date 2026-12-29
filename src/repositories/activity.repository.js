@@ -1,6 +1,5 @@
 import { createTimeline, recoverActivities } from "./timeline.js";
 import db from "../database/sqlite.js";
-import { SyncStatus } from "../constants/status.constants.js";
 import logger from "../utils/logger.js";
 
 export const createActivityTimeline = options => createTimeline(db, options);
@@ -13,14 +12,14 @@ const stmts = {
         SELECT id, uuid, device_id, app_name, policy_id, started_at, ended_at, duration,
                CASE WHEN window_title IS NOT NULL THEN 1 END AS window_title
         FROM activities
-        WHERE sync_status = ? AND policy_id = ? AND ended_at IS NOT NULL
+        WHERE sync_status = 0 AND policy_id = ? AND ended_at IS NOT NULL
         AND id > ? ORDER BY id
         LIMIT ?
     `),
 };
 
 export const getUnsyncedActivities = (scope, limit = 100, after = 0) => {
-    const select = cursor => stmts.getUnsyncedActivities.all(SyncStatus.UNSYNCED, scope, cursor, limit);
+    const select = cursor => stmts.getUnsyncedActivities.all(scope, cursor, limit);
     const rows = select(after);
     return rows.length || !after ? rows : select(0);
 };

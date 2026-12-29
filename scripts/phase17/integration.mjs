@@ -62,7 +62,7 @@ try {
         LOG_LEVEL:"silent",DOTENV_CONFIG_QUIET:"true" });
     fs.mkdirSync("mongo");
     async function startMongo() {
-        mongo = spawn(process.argv[2] ?? path.join(process.env.ProgramFiles,"MongoDB/Server/8.0/bin/mongod.exe"),
+        mongo = spawn(process.argv.slice(2).find(arg => !arg.startsWith("--")) ?? path.join(process.env.ProgramFiles,"MongoDB/Server/8.0/bin/mongod.exe"),
             ["--dbpath",path.join(temp,"mongo"),"--bind_ip",host,"--port",String(port),"--logpath",path.join(temp,"mongo.log")],
             {windowsHide:true,stdio:"ignore"});
         await once(mongo,"spawn");
@@ -155,12 +155,20 @@ try {
     assert.equal(store.getState().devices.get(serverId).metrics.cpuUsage,17);
     assert.equal((await apiCall("devices/"+serverId)).lastSeen,event.lastSeen);
     pass("admin assignment, grant, Socket.IO to dashboard store, stale event rejection");
+    let notifications = 0;
+    const unsubscribe = store.subscribe(() => notifications++);
+    store.getState().mergeHeartbeats(Array.from({length:100},(_,cpuUsage)=>({...event,metrics:{cpuUsage}})));
+    unsubscribe();
+    assert.equal(notifications,1);
+    assert.equal(store.getState().devices.get(serverId).metrics.cpuUsage,99);
     const scope = privacy.session(device).scope;
     const end = new Date(Date.now()-86400000);
     end.setHours(12,0,0,0);
     db.prepare("INSERT INTO activities(device_id,uuid,app_name,policy_id,started_at,ended_at,duration) VALUES (?,?,?,?,?,?,?)")
         .run(deviceId,randomUUID(),"fixture.exe",scope,new Date(+end-1250).toISOString(),end.toISOString(),1.25);
     const rows = getUnsyncedActivities(scope);
+    const queuePlan = db.prepare("EXPLAIN QUERY PLAN SELECT id FROM activities WHERE sync_status=0 AND policy_id=? AND ended_at IS NOT NULL AND id>? ORDER BY id LIMIT 100").all(scope,0);
+    assert.match(queuePlan.map(step=>step.detail).join(" "), /idx_queue_scope/);
     const destination = config.server.activitySyncUrl;
     config.server.activitySyncUrl = "http://127.0.0.1:1/api/activities/bulk";
     await assert.rejects(syncActivitiesToServer(device,rows), error => error.transient);
@@ -203,20 +211,31 @@ try {
     assert.equal((await signed(config.server.heartbeatUrl,{id:"other"})).status,403);
     const changed = {...rows[0],started_at:new Date(+end-1000).toISOString(),duration:1};
     assert.equal((await syncActivitiesToServer(device,[changed])).get(changed.uuid),"conflict");
+    if (process.argv.includes("--load")) {
+        const mixed = makeBatch(device,[rows[0],{...changed,uuid:randomUUID(),app_name:"excluded.exe"},
+            {...rows[0],uuid:randomUUID()}]);
+        const response = await signed(bulk,mixed);
+        assert.deepEqual((await response.json()).results.map(r=>r.status),["duplicate","invalid","accepted"]);
+    }
     const invalid = makeBatch(device,[{...changed,uuid:randomUUID(),app_name:"excluded.exe"}]);
     assert.equal((await (await signed(bulk,invalid)).json()).results[0].status,"invalid");
-    await Employee.updateOne({_id:subject._id},{active:false});
-    assert.equal((await signed(bulk,batch)).status,403);
-    assert.equal(await Activity.countDocuments(),1);
-    pass("wrong scope, foreign ID, UUID conflict, policy exclusion and employee deactivation");
-    if (browserTest) {
-        const { verifyDashboard } = await import("../phase18/browser.mjs");
-        await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
-            apiImport, apiCall, previewPort, pass, heartbeat: details => sendDeviceHeartbeat(device,details) });
+    if (process.argv.includes("--load")) {
+        const {runLoad} = await import("../phase20/load.mjs");
+        await runLoad({apiImport, agentImport, Device, Activity, subject, ticket:renewal, bulk, key, rows});
+    } else {
+        await Employee.updateOne({_id:subject._id},{active:false});
+        assert.equal((await signed(bulk,batch)).status,403);
+        assert.equal(await Activity.countDocuments(),1);
+        pass("wrong scope, foreign ID, UUID conflict, policy exclusion and employee deactivation");
+        if (browserTest) {
+            const { verifyDashboard } = await import("../phase18/browser.mjs");
+            await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
+                apiImport, apiCall, previewPort, pass, heartbeat: details => sendDeviceHeartbeat(device,details) });
+        }
+        const {verifySecurity} = await import("../phase19/security.mjs");
+        await verifySecurity({mongoose, base, headers, admin, serverId, deviceId, apiCall, agentImport,
+            apiImport, key, getFirstDevice, buildAuthHeaders, socket, pass, db});
     }
-    const {verifySecurity} = await import("../phase19/security.mjs");
-    await verifySecurity({mongoose, base, headers, admin, serverId, deviceId, apiCall, agentImport,
-        apiImport, key, getFirstDevice, buildAuthHeaders, socket, pass, db});
 } finally {
     socket?.disconnect();
     io?.close();

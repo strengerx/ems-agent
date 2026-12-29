@@ -102,6 +102,11 @@ function migrate(db, needsLegacyUpgrade) {
         upgradeInventory(db);
         upgradeActivities(db);
     }
+    // Partial indexes keep delivered history out of hot queue reads.
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_queue_scope ON activities(policy_id,id)
+        WHERE sync_status=0 AND ended_at IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_queue_age ON activities(sync_status,julianday(started_at))
+        WHERE sync_status=0`);
     checkIntegrity(db);
     db.pragma("user_version = " + SCHEMA_VERSION);
 }
@@ -116,7 +121,8 @@ export function runMigrations(db, dbPath, backupsDir) {
     const legacyReady = version >= 1 && uuidGuards === 2 && uniqueUuid(db) && hasColumn(db, "device", "secret") &&
         hasColumn(db, "activities", "last_observed_at") && hasColumn(db, "activities", "quarantine_reason") &&
         hasColumn(db, "system_snapshots", "sync_status") && hasColumn(db, "maintenance_schedule", "task");
-    if (version === SCHEMA_VERSION && legacyReady && hasColumn(db, "activity_gaps", "missed_ms") &&
+    const queueReady = db.prepare("SELECT count(*) FROM sqlite_schema WHERE type='index' AND name IN ('idx_queue_scope','idx_queue_age')").pluck().get() === 2;
+    if (version === SCHEMA_VERSION && queueReady && legacyReady && hasColumn(db, "activity_gaps", "missed_ms") &&
         hasColumn(db, "activities", "policy_id")) return;
 
     // Snapshot before DDL, redaction, journal-mode changes or UUID assignment.
