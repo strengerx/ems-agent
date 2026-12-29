@@ -256,6 +256,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Normal API integration](phases/PHASE-17.md) covers enrollment, signed presence, short-lived activity grants, durable receipts and dashboard synchronization. Local integration is distinct from rollout qualification.
 
+## Phase 18 - Dashboard operational readiness
+
+[Dashboard verification](phases/PHASE-18.md) covers fleet totals, device assignment, health, activity search and production-build browser testing. The deployment hold remains in effect.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { makeBatch } from "../../src/services/receipt.js";
 
+const browserTest = process.env.EMS_BROWSER_TEST === "true";
 const root = path.resolve(import.meta.dirname,"../..");
 const api = path.resolve(root,"../EMS V2");
 const requireApi = createRequire(path.join(api,"package.json"));
@@ -45,6 +46,14 @@ try {
     await once(probe,"listening");
     const port = probe.address().port;
     await new Promise(resolve => probe.close(resolve));
+    let previewPort;
+    if (browserTest) {
+        const previewProbe = net.createServer().listen(0,host);
+        await once(previewProbe,"listening");
+        previewPort = previewProbe.address().port;
+        await new Promise(resolve => previewProbe.close(resolve));
+        process.env.WSIO_CLIENT_ORIGINS = process.env.CORS_ORIGINS = "http://127.0.0.1:"+previewPort;
+    }
     const uri = "mongodb://" + host + ":" + port + "/ems_receipts_" + randomBytes(8).toString("hex");
     fs.writeFileSync("empty.env","");
     Object.assign(process.env,{ NODE_ENV:"test",MONGODB_URI:uri,JWT_SECRET:randomBytes(32).toString("hex"),
@@ -57,7 +66,7 @@ try {
             ["--dbpath",path.join(temp,"mongo"),"--bind_ip",host,"--port",String(port),"--logpath",path.join(temp,"mongo.log")],
             {windowsHide:true,stdio:"ignore"});
         await once(mongo,"spawn");
-        await mongoose.connect(uri,{serverSelectionTimeoutMS:20000,autoIndex:false});
+        await mongoose.connect(uri,{serverSelectionTimeoutMS:60000,autoIndex:false});
         const storage = mongoose.connection.db;
         const status = await storage.admin().command({serverStatus:1});
         assert.equal(status.pid,mongo.pid);
@@ -200,6 +209,11 @@ try {
     assert.equal((await signed(bulk,batch)).status,403);
     assert.equal(await Activity.countDocuments(),1);
     pass("wrong scope, foreign ID, UUID conflict, policy exclusion and employee deactivation");
+    if (browserTest) {
+        const { verifyDashboard } = await import("../phase18/browser.mjs");
+        await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
+            apiImport, apiCall, previewPort, pass, heartbeat: details => sendDeviceHeartbeat(device,details) });
+    }
 } finally {
     socket?.disconnect();
     io?.close();
