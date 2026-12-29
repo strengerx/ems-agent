@@ -260,6 +260,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Dashboard verification](phases/PHASE-18.md) covers fleet totals, device assignment, health, activity search and production-build browser testing. The deployment hold remains in effect.
 
+## Phase 19 - Security and access control
+
+[Security controls and recovery](phases/PHASE-19.md) covers session invalidation, administrative events, replay prevention, privacy enforcement and device credential replacement. Production rollout remains on hold.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

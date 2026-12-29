@@ -114,6 +114,8 @@ export async function verifyDashboard({
         };
         await login(admin);
         await text("1 with sync warnings");
+        await page.getByRole("link", {name:"Security history"}).click();
+        await text("POST auth/login");
         await page.getByRole("link", { name: "Employees", exact: true }).click();
         await text("3 matching accounts");
         await page.getByLabel("Search employees").fill("Fixture");
@@ -128,6 +130,13 @@ export async function verifyDashboard({
         await button("Clear").click();
         await page.getByRole("link", { name: "Devices", exact: true }).click();
         await text("4 pending · 2 held");
+        await button("Credentials").first().click();
+        await button("Issue ticket").click();
+        const recovery = page.getByLabel(/One-time recovery ticket/);
+        await recovery.waitFor();
+        assert.equal(await recovery.getAttribute("type"), "password");
+        assert.equal((await recovery.inputValue()).length,64);
+        await button("Close").click();
         await text("Live");
         await heartbeat({
             metrics: { cpuPercent: 44, memoryPercent: 51 },
@@ -166,11 +175,15 @@ export async function verifyDashboard({
         await page.locator("input[type=email]").waitFor();
         await login(manager);
         assert.equal(await page.getByRole("link", { name: "Enrollment" }).count(), 0);
+        assert.equal(await page.getByRole("link", {name:"Security history"}).count(),0);
+        await page.goto(url + "/audit");
+        await text("Fleet overview");
         await page.goto(url + "/enrollment-tokens");
         await text("Fleet overview");
         await page.goto(url + "/devices");
         await text("Queue empty");
         assert.equal(await button("Assign").count(), 0);
+        assert.equal(await button("Credentials").count(), 0);
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.deepEqual(errors, []);

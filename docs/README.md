@@ -25,3 +25,4 @@
 | 16 | [Individual Git repositories and stack baseline](phases/PHASE-16.md) |
 | 17 | [Unified API contract and integration](phases/PHASE-17.md) |
 | 18 | [Dashboard operational readiness](phases/PHASE-18.md) |
+| 19 | [Security and access control](phases/PHASE-19.md) |

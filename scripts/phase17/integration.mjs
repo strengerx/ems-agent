@@ -214,6 +214,9 @@ try {
         await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
             apiImport, apiCall, previewPort, pass, heartbeat: details => sendDeviceHeartbeat(device,details) });
     }
+    const {verifySecurity} = await import("../phase19/security.mjs");
+    await verifySecurity({mongoose, base, headers, admin, serverId, deviceId, apiCall, agentImport,
+        apiImport, key, getFirstDevice, buildAuthHeaders, socket, pass, db});
 } finally {
     socket?.disconnect();
     io?.close();
