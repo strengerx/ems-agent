@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { makeBatch } from "../../src/services/receipt.js";
 
+const fleetTest = process.argv.includes("--fleet");
 const browserTest = process.env.EMS_BROWSER_TEST === "true";
 const root = path.resolve(import.meta.dirname,"../..");
 const api = path.resolve(root,"../EMS V2");
@@ -63,9 +64,18 @@ try {
     fs.mkdirSync("mongo");
     async function startMongo() {
         mongo = spawn(process.argv.slice(2).find(arg => !arg.startsWith("--")) ?? path.join(process.env.ProgramFiles,"MongoDB/Server/8.0/bin/mongod.exe"),
-            ["--dbpath",path.join(temp,"mongo"),"--bind_ip",host,"--port",String(port),"--logpath",path.join(temp,"mongo.log")],
+            [...(fleetTest ? ["--replSet","emsLab"] : []),"--dbpath",path.join(temp,"mongo"),"--bind_ip",host,"--port",String(port),"--logpath",path.join(temp,"mongo.log")],
             {windowsHide:true,stdio:"ignore"});
         await once(mongo,"spawn");
+        if (fleetTest) {
+            const bootstrap = new mongoose.mongo.MongoClient(uri,{directConnection:true,serverSelectionTimeoutMS:60000});
+            try {
+                const admin = bootstrap.db().admin();
+                assert.equal((await admin.command({serverStatus:1})).pid,mongo.pid);
+                await admin.command({replSetInitiate:{_id:"emsLab",members:[{_id:0,host:host+":"+port}]}});
+            } finally { await bootstrap.close(); }
+            process.env.EMS_SOCKET_ADAPTER = "mongo";
+        }
         await mongoose.connect(uri,{serverSelectionTimeoutMS:60000,autoIndex:false});
         const storage = mongoose.connection.db;
         const status = await storage.admin().command({serverStatus:1});
@@ -86,8 +96,8 @@ try {
     const {default:Activity} = await apiImport("models/activity.model.js");
     await Promise.all(Object.values(mongoose.models).map(model => model.createIndexes()));
     listener = app.listen(0,host);
-    io = initSocketIO(listener);
     await once(listener,"listening");
+    io = await initSocketIO(listener);
     const base = "http://127.0.0.1:" + listener.address().port;
     Object.assign(process.env,{DEVICE_ACTIVITY_SYNC_URL:base+"/api/activities/bulk",
         DEVICE_HEARTBEAT_URL:base+"/api/devices/heartbeat", DEVICE_REGISTER_URL:base+"/api/devices/register"});
@@ -219,7 +229,10 @@ try {
     }
     const invalid = makeBatch(device,[{...changed,uuid:randomUUID(),app_name:"excluded.exe"}]);
     assert.equal((await (await signed(bulk,invalid)).json()).results[0].status,"invalid");
-    if (process.argv.includes("--load")) {
+    if (fleetTest) {
+        const {runFleet} = await import("../phase21/fleet.mjs");
+        await runFleet({api,apiImport,agentImport,Device,base,socket,headers,pass,mongoose,subject});
+    } else if (process.argv.includes("--load")) {
         const {runLoad} = await import("../phase20/load.mjs");
         await runLoad({apiImport, agentImport, Device, Activity, subject, ticket:renewal, bulk, key, rows});
     } else {
@@ -238,7 +251,7 @@ try {
     }
 } finally {
     socket?.disconnect();
-    io?.close();
+    await io?.close();
     closeHttpAgents?.();
     db?.close();
     listener?.closeAllConnections();

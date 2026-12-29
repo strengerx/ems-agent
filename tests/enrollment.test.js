@@ -617,3 +617,17 @@ test("deadline exits nonzero without closing under a stuck writer", () => {
     assert.equal(child.status, 2, child.stderr);
     assert.match(child.stderr, /deadline exceeded/);
 });
+
+test("throttled workers respect Retry-After, spread retries and remain cancellable", async () => {
+    const { startWorker } = await load("utils/worker.js");
+    for (const retryAfterMs of [60000,2147483647]) {
+        const worker = startWorker({name:"throttle",interval:10,jitter:2000,
+            task:async () => ({failed:true,retryAfterMs})});
+        try {
+            await new Promise(resolve=>setImmediate(resolve));
+            const {nextDelayMs,state} = worker.getStatus();
+            assert.equal(state,"backoff");
+            assert.ok(nextDelayMs>=retryAfterMs && nextDelayMs<=Math.min(2147483647,retryAfterMs+2000));
+        } finally { await worker.stop(); }
+    }
+});

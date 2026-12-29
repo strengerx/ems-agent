@@ -268,6 +268,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Local load results and transport decision](phases/PHASE-20.md) cover queue indexes, bulk receipts, Socket.IO and REST reconciliation. Shared-IP capacity and extended staging remain open.
 
+## Phase 21 - Enterprise fleet reliability
+
+[Shared office and two-node results](phases/PHASE-21.md) cover device budgets, cross-process Socket.IO and retry behavior. Multi-host qualification remains open.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

@@ -58,7 +58,7 @@ export function startHeartbeatWorker(build = buildHeartbeatDetails) {
                     status: err.status,
                 });
 
-                return { failed: true };
+                return { failed: true, retryAfterMs: err.retryAfterMs };
             }
         },
     });
