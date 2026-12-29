@@ -82,6 +82,11 @@ export function startActivitySyncWorker() {
                 recordReceipt(0, activities.length);
                 signal.throwIfAborted();
                 if (isStorageFailure(err)) capacity.failed(err);
+                if (err.grantDenied) {
+                    // A policy/assignment change is not a device credential failure.
+                    if (privacy.session(getFirstDevice())?.signal === permit.signal) privacy.fail(privacy.request());
+                    return { failed: true, state: "awaiting-heartbeat" };
+                }
                 if (err.status === 401 || err.status === 403) {
                     privacy.disconnect();
                     blockEnrollment(device, err.revoked);

@@ -1,3 +1,4 @@
+import { agentKeyHeaders } from "./agent-key.js";
 import { inventoryFrom } from "./inventory.js";
 import config from "../config/index.js";
 import { postWithRetry } from "../utils/http-client.js";
@@ -33,7 +34,7 @@ export async function registerDeviceToServer(payload, signal) {
     const response = await postWithRetry(config.server.registerUrl, {
         enrollmentToken: payload.enrollmentToken, deviceId: payload.deviceId,
         agentVersion: config.agentVersion, status: "online", ...inventoryFrom(payload),
-    }, { signal });
+    }, { signal, headers: agentKeyHeaders() });
     signal?.throwIfAborted();
     const { serverId, token } = parseEnrollment(response.data);
     if (token === payload.enrollmentToken) throw new Error("Issuer returned bootstrap credential");

@@ -23,3 +23,4 @@
 | 14 | [Server and fleet controls - lab only](phases/PHASE-14.md) |
 | 15 | [Independent review and rollout - HOLD](phases/PHASE-15.md) |
 | 16 | [Individual Git repositories and stack baseline](phases/PHASE-16.md) |
+| 17 | [Unified API contract and integration](phases/PHASE-17.md) |

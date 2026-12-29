@@ -139,6 +139,7 @@ export async function postWithRetry(url, payload, options = {}) {
         const ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
         if (ms > 0) error.retryAfterMs = Math.min(ms, 2147483647);
     }
+    error.grantDenied = status === 403 && code === "ERR_ACTIVITY_GRANT";
     error.transient = isRetryable(lastError);
     error.revoked = [401, 403].includes(status) &&
         ["ERR_AUTH_REVOKED", "ERR_DEVICE_REVOKED", "DEVICE_REVOKED"].includes(code);

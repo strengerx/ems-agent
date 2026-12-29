@@ -1,3 +1,4 @@
+import { agentKeyHeaders } from "./agent-key.js";
 import { makeBatch, verifyReceipt } from "./receipt.js";
 import config from "../config/index.js";
 import { postWithRetry } from "../utils/http-client.js";
@@ -12,7 +13,7 @@ export async function syncActivitiesToServer(device, rows, signal) {
     const payload = makeBatch(device, rows);
     const headers = await buildAuthHeaders("POST", config.server.activitySyncUrl, payload);
     const response = await postWithRetry(config.server.activitySyncUrl, payload, {
-        timeout: 15000, headers, singleAttempt:true, maxContentLength:65536,
+        timeout: 15000, headers: { ...agentKeyHeaders(), ...headers }, singleAttempt:true, maxContentLength:65536,
         signal: signal ? AbortSignal.any([signal, active.signal]) : active.signal,
         beforeAttempt() {
             if (!config.bulkEnabled || privacy.session(getFirstDevice())?.signal !== active.signal)

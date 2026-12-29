@@ -252,6 +252,10 @@ Adjust ring sizes to fleet size and risk; do not expand automatically when time 
 and verification commands. This engineering baseline does not supersede the Phase 15 HOLD.
 Next: agree shared registration, heartbeat and receipt contracts and test them on the normal API.
 
+## Phase 17 - Unified API contract and integration
+
+[Normal API integration](phases/PHASE-17.md) covers enrollment, signed presence, short-lived activity grants, durable receipts and dashboard synchronization. Local integration is distinct from rollout qualification.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

@@ -16,6 +16,7 @@
     "release:review": "node scripts/phase15/review.mjs",
     "release:prepare": "node scripts/release/prepare.mjs",
     "release:lab": "node scripts/release/package.mjs lab",
+    "test:stack": "node scripts/phase17/integration.mjs",
     "test:staging:local": "node scripts/phase05/staging.mjs",
     "fleet:lab": "node scripts/phase14/drill.mjs",
     "docs:check": "node scripts/check-docs.mjs",
