@@ -280,6 +280,10 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 
 [Attendance and shift setup](phases/PHASE-23.md) covers explicit self-service sessions, monthly exceptions, device connectivity and bundled typography. No attendance is inferred from app or heartbeat gaps.
 
+## Phase 23.1 - Activity privacy and delivery
+
+[Managed policy and consent](phases/PHASE-23.1.md) covers opt-in delivery, restricted live app visibility and SQLite-to-dashboard verification.
+
 ## Decision record and first work package
 
 For each phase maintain: **status** (planned / active / blocked / verified), **owner**, **candidate digest**, **test environment**, **expected vs actual result**, **restricted evidence link**, **remaining risk**, **reviewer** and **date**. A report about another build is not verification.

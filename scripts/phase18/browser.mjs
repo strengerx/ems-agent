@@ -18,7 +18,7 @@ export async function verifyDashboard({
     apiCall,
     previewPort,
     pass,
-    heartbeat,
+    lab, heartbeat,
 }) {
     const requireWeb = createRequire(path.join(web, "package.json"));
     const { chromium } = requireWeb("playwright-core");
@@ -213,7 +213,9 @@ export async function verifyDashboard({
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const {checkAttendance} = await import("../phase23/attendance.mjs");
-        await checkAttendance({page,button,text,pass,url,apiCall,managerHeaders,registerEmployee,subject,target});
+        const participant=await checkAttendance({page,button,text,pass,url,apiCall,managerHeaders,registerEmployee,subject,target});
+        const {checkMonitoring}=await import("../phase23-1/monitoring.mjs");
+        await checkMonitoring({page,browser,url,admin,apiCall,pass,participant,managerHeaders,Activity,heartbeat,...lab});
         assert.deepEqual(errors, []);
         pass("activity filters and pages, role restrictions, mobile viewport and browser errors");
     } finally {

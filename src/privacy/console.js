@@ -9,6 +9,7 @@ const notice = [
     "EMS preview: foreground observation for lab validation, NOT attendance or proof of work.",
     "Participation is optional. Health and enrollment continue independently.",
     "Only allowed app names, device/event IDs, UTC intervals and duration are recorded.",
+    "If live sharing is enabled, authorized administrators and managers see the current allowed app name.",
     "No window titles, executable paths or process IDs. Missing observations are unknown.",
     "The configured EMS service receives activity only when bulk delivery is enabled.",
     "Local synced retention: " + config.retention.activityRetentionDays + " days; pending and held rows stay for review.",
@@ -22,6 +23,7 @@ function describe() {
     return "Policy " + policy.revision + " expires " + policy.expiresAt +
         "; local days (Sun=0): " + policy.days.join(",") +
         "; minutes after midnight: " + policy.startMinute + "-" + policy.endMinute +
+        "; live app sharing: " + (policy.live === true ? "on" : "off") +
         "; allowed: " + policy.apps.join(", ") + "; excluded: " + (policy.exclude.join(", ") || "none");
 }
 

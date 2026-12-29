@@ -30,8 +30,8 @@ export function startHeartbeatWorker(build = buildHeartbeatDetails) {
 
             let ticket;
             try {
-                ticket = privacy.request();
                 const details = await build();
+                ticket = privacy.request();
                 signal.throwIfAborted();
                 details.storage = { ...capacity.health(), bulkEnabled: config.bulkEnabled };
                 if (ticket) details.activityPolicy = { revision: ticket.revision, hash: ticket.hash };

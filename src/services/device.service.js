@@ -1,3 +1,5 @@
+import { privacy, receivePolicy } from "../privacy/runtime.js";
+import { getCurrentActivity } from "../state/activity.state.js";
 import { agentKeyHeaders } from "./agent-key.js";
 import { inventoryFrom } from "./inventory.js";
 import config from "../config/index.js";
@@ -53,7 +55,12 @@ export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
     const numeric = (source, fields) => Object.fromEntries(fields.filter(k => Number.isFinite(source?.[k]))
         .map(k => [k, source[k]]));
     const { metrics, storage, activityPolicy } = details;
-    // Explicit allowlist: no foreground, raw idle, host or interface identifiers.
+    // Never accept a foreground value from caller-provided heartbeat details.
+    const {state,policy} = privacy.status();
+    const session = activityPolicy?.hash === policy?.hash && privacy.session(device);
+    const sample = session && !storage?.paused && getCurrentActivity(2*config.timings.activityPollIntervalMs);
+    const projected = sample && privacy.project({app:sample.appName},device);
+    const app = config.bulkEnabled && policy?.live === true && projected ? projected.app : undefined;
     const payload = {
         status: "online", agentVersion: config.agentVersion,
         timestamp: new Date().toISOString(),
@@ -71,9 +78,19 @@ export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
             reason: ["recovery","write-error","unavailable","disk","rows","bytes"].includes(storage.reason)
                 ? storage.reason : null,
         },
+        observation: {state,observing:!!projected,app},
         activityPolicy: activityPolicy && { revision: activityPolicy.revision, hash: activityPolicy.hash },
     };
     const headers = await buildAuthHeaders("POST", config.server.heartbeatUrl, payload);
-    const response = await postWithRetry(config.server.heartbeatUrl, payload, { timeout: 5_000, headers, signal, singleAttempt: true });
+    const response = await postWithRetry(config.server.heartbeatUrl, payload, {
+        timeout: 5_000, headers, singleAttempt:true,
+        signal:app && session ? (signal ? AbortSignal.any([signal,session.signal]) : session.signal) : signal,
+        beforeAttempt() {
+            if (app && (privacy.session(device)?.signal !== session.signal ||
+                getCurrentActivity(2*config.timings.activityPollIntervalMs)?.appName !== app))
+                throw Error("Activity changed before heartbeat");
+        },
+    });
+    receivePolicy(response.data);
     return response.data;
 };

@@ -243,7 +243,7 @@ try {
         if (browserTest) {
             const { verifyDashboard } = await import("../phase18/browser.mjs");
             await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
-                apiImport, apiCall, previewPort, pass, heartbeat: details => sendDeviceHeartbeat(device,details) });
+                apiImport, apiCall, previewPort, pass, lab:{db,agentImport,device,privacy,getUnsyncedActivities,syncActivitiesToServer,applyReceipt}, heartbeat: details => sendDeviceHeartbeat(device,details) });
         }
         const {verifySecurity} = await import("../phase19/security.mjs");
         await verifySecurity({mongoose, base, headers, admin, serverId, deviceId, apiCall, agentImport,

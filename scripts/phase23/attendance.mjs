@@ -78,4 +78,5 @@ export async function checkAttendance({page,button,text,pass,url,apiCall,manager
         if (process.argv.includes("--preview")) await page.screenshot({path:path.join(os.tmpdir(),"ems23-"+width+".png")});
     }
     pass("attendance access, shift snapshot, consent, stale actions, monthly totals and local fonts at both widths");
+    return {employee,headers};
 }
