@@ -95,7 +95,7 @@ try {
     const guarded = ["--import", pathToFileURL(guard).href];
     report.stage = "tests";
     const testFiles = fs.readdirSync(path.join(project,"tests")).filter(name => name.endsWith(".test.js"));
-    const tests = run([...guarded, "--test", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
+    const tests = run([...guarded, "--test", "--test-concurrency=1", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
         { timeout:180000 });
     report.tests = { ...JSON.parse(tests.stdout), exit:tests.status };
     report.tests.pass = suitePassed(report.tests,testFiles);
@@ -108,9 +108,38 @@ try {
     const cwd = path.join(lab, "other-cwd");
     fs.mkdirSync(cwd);
     fs.writeFileSync(path.join(cwd, ".env"), "AGENT_VERSION=wrong-directory\n");
-    const sourceCheck = JSON.parse(required([path.join(project, "index.js"), "--check"], { cwd }));
+    // Diagnose source startup without publishing configuration, paths or child output.
+    report.stage = "source-check";
+    const sourceRun = run([path.join(project, "index.js"), "--check"], { cwd });
+    if (sourceRun.status !== 0) {
+        report.sourceExit = sourceRun.status;
+        const probe = run(["--input-type=module", "-e", `
+            let step = "config";
+            try {
+                const config = await import("./src/config/index.js");
+                config.validateConfig();
+                step = "storage";
+                const { prepareStorage } = await import("./src/config/storage.js");
+                prepareStorage();
+                step = "native";
+                (await import("./src/config/native.js")).checkNativeModules();
+            } catch (err) {
+                const code = ["ENOENT","EACCES","ETIMEDOUT","EPERM","ERR_DLOPEN_FAILED","ERR_MODULE_NOT_FOUND"].includes(err.code) ? err.code : "other";
+                console.log(JSON.stringify({step, code, status: Number.isInteger(err.status) ? err.status : null}));
+                process.exitCode = 1;
+            }
+        `]);
+        if (probe.status === 1 && probe.stdout.startsWith("{")) {
+            const {step,code,status} = JSON.parse(probe.stdout);
+            report.sourceFailure = {step,code,status};
+            console.error("Source preflight:",step,code,status);
+        }
+        throw Error("Source check exited unsuccessfully");
+    }
+    const sourceCheck = JSON.parse(sourceRun.stdout);
     if (sourceCheck.version !== pkg.version || sourceCheck.native !== "ok") throw Error("Source check failed");
     report.sourceCheck = sourceCheck;
+    report.stage = "relocation";
     fs.cpSync(path.join(project, "dist"), relocated, { recursive: true });
     if (!read("package-lock.json").equals(fs.readFileSync(path.join(relocated, "package-lock.json")))) {
         throw Error("Distribution lockfile mismatch");
