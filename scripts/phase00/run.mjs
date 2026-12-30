@@ -93,9 +93,24 @@ try {
     report.affectedPackages = Object.keys(result.vulnerabilities).sort();
     const guard = path.join(project, "scripts/phase00/guard.mjs");
     const guarded = ["--import", pathToFileURL(guard).href];
+    report.stage = "powershell";
+    const ps = path.join(env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    const { SystemRoot, TEMP, TMP, USERPROFILE, LOCALAPPDATA } = env;
+    const minimal = { SystemRoot, TEMP, TMP, USERPROFILE };
+    const shellEnv = { ...minimal, LOCALAPPDATA, APPDATA: env.APPDATA, windir: SystemRoot,
+        PATH: path.join(SystemRoot,"System32"), SystemDrive: env.SystemDrive, ProgramData: env.ProgramData };
+    for (const [label, childEnv] of Object.entries({ lab:env, minimal, tray:{...minimal, LOCALAPPDATA}, shellEnv })) {
+        const start = Date.now();
+        const probe = spawnSync(ps, ["-NoProfile", "-NonInteractive", "-Command",
+            "Write-Output 1; $null = Get-Acl -LiteralPath $env:TEMP; Write-Output 2"], {
+            env: childEnv, cwd: project, encoding: "utf8", timeout: 35000, windowsHide:true,
+        });
+        console.log("PowerShell probe",label,Date.now()-start,probe.status,probe.error?.code,
+            probe.stdout?.includes("1"),probe.stdout?.includes("2"));
+    }
     report.stage = "tests";
     const testFiles = fs.readdirSync(path.join(project,"tests")).filter(name => name.endsWith(".test.js"));
-    const tests = run([...guarded, "--test", "--test-concurrency=1", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
+    const tests = run([...guarded, "--test", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
         { timeout:180000 });
     report.tests = { ...JSON.parse(tests.stdout), exit:tests.status };
     report.tests.pass = suitePassed(report.tests,testFiles);
