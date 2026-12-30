@@ -113,7 +113,7 @@ const config = {
     enrollToken: (process.env.E_TOKEN || "").trim(),
     allowLabHttp: process.env.EMS_ALLOW_LAB_HTTP === "true",
     allowedOrigins: (process.env.EMS_ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean),
-    agentVersion: process.env.AGENT_VERSION || pkg.version,
+    agentVersion: bundled ? pkg.version : process.env.AGENT_VERSION || pkg.version,
 
     server: {
         registerUrl:
@@ -161,8 +161,10 @@ export function validateConfig() {
         if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647 ||
             (key.endsWith("IntervalMs") && value < 1000)) throw new Error("Invalid timing: " + key);
     }
-    for (const [key, value] of Object.entries({ ...retention, logRetention: logging.retentionDays,
-        offlineThreshold: network.offlineThreshold, logSize: logging.maxSizeMb })) {
+    for (const [key, value] of Object.entries({
+        ...retention, logRetention: logging.retentionDays,
+        offlineThreshold: network.offlineThreshold, logSize: logging.maxSizeMb
+    })) {
         if (!Number.isSafeInteger(value) || value < 1 || value > 36500) throw new Error("Invalid setting: " + key);
     }
     const relativeLog = path.relative(config.dataDir, logging.dir);

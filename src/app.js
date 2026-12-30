@@ -1,4 +1,8 @@
+import { createUpdater } from "./workers/updater.js";
 import { startMonitor } from "./ops/monitor.js";
+import { startTray } from "./privacy/tray.js";
+import { privacy, memory } from "./privacy/runtime.js";
+import { getCurrentActivity } from "./state/activity.state.js";
 import { startPrivacyConsole } from "./privacy/console.js";
 import { createShutdown } from "./utils/shutdown.js";
 import { startRegistrationWorker } from "./workers/registration.worker.js";
@@ -35,16 +39,19 @@ export async function start() {
     logger.info({ msg: "Bootstrapping EMS Agent workers" });
 
     const collector = startActivityCollector();
+    const updater=createUpdater(config,()=>shutdown());
     const services = {
-        registration:regWorker, collector, heartbeat:startHeartbeatWorker(), sync:startActivitySyncWorker(),
+        registration:regWorker, collector, heartbeat:startHeartbeatWorker(undefined,updater), sync:startActivitySyncWorker(),
         retention:startRetentionWorker(), wal:startWalMaintenanceWorker(),
     };
+    const tray = startTray({collector,privacy,memory,exit:()=>shutdown(),config,device:getFirstDevice().device_id,current:getCurrentActivity});
     const consoleWorker = startPrivacyConsole(collector);
     const monitor = startMonitor(services);
-    const workers = [monitor, consoleWorker, ...Object.values(services)];
+    const workers = [monitor, tray, consoleWorker, ...Object.values(services)];
 
     const shutdown = createShutdown({
         workers,
+        exit:code=>process.exit(code || (updater.requested()?34:0)),
         close() {
             monitor.finish();
             closeHttpAgents();

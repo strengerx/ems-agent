@@ -10,8 +10,8 @@ component owns its source, lockfile, checks and independent main branch.
 | Component | History | Local verification on Windows x64, Node 24.24.0 |
 | --- | --- | --- |
 | [Agent](../../README.md) | Existing history retained; pre-phase HEAD ddb9a88 | Phase 15 verifier passed 8/8 evidence checks for f0be250, not a regression run on the working tree. Seven pre-existing source edits excluded. |
-| [API](<../../../EMS V2/README.md>) | Initial 0389091, stabilized 64f2fe4 | Clean install: 21 tests passed in 3 suites using mocks. Native Rolldown binding restored locally from lockfile install; Rolldown and bcrypt load. |
-| [Dashboard](../../../EMS-CLIENT-RF/README.md) | Initial eabed49, checks 529961a | Clean install: lint and production build passed. A minified chunk exceeds 500 kB. No browser integration suite run. |
+| [API](https://github.com/strengerx/ems-server/blob/main/README.md) | Initial 0389091, stabilized 64f2fe4 | Clean install: 21 tests passed in 3 suites using mocks. Native Rolldown binding restored locally from lockfile install; Rolldown and bcrypt load. |
+| [Dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) | Initial eabed49, checks 529961a | Clean install: lint and production build passed. A minified chunk exceeds 500 kB. No browser integration suite run. |
 
 The API no longer logs registration bodies. The signature test now distinguishes
 the signed path and query from the absolute request URL; authentication is unchanged.

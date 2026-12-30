@@ -67,9 +67,9 @@ export function prepareStorage() {
         const { SystemRoot, TEMP, TMP, USERPROFILE } = process.env;
         execFileSync(path.join(SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
             ["-NoProfile", "-NonInteractive", "-Command", aclScript], {
-                windowsHide: true, timeout: 15000, stdio: "ignore",
-                env: { SystemRoot, TEMP, TMP, USERPROFILE, EMS_PRIVATE_ROOT: dir },
-            });
+            windowsHide: true, timeout: 15000, stdio: "ignore",
+            env: { SystemRoot, TEMP, TMP, USERPROFILE, EMS_PRIVATE_ROOT: dir },
+        });
     } else {
         fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     }

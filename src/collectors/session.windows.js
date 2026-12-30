@@ -62,7 +62,7 @@ export function listen(sessionId, notify) {
     const subclass = controls.func("int SetWindowSubclass(void *hwnd, void *proc, uintptr_t id, uintptr_t data)");
     const remove = controls.func("int RemoveWindowSubclass(void *hwnd, void *proc, uintptr_t id)");
     const next = controls.func("intptr_t DefSubclassProc(void *hwnd, uint32 msg, uintptr_t wp, intptr_t lp)");
-    const type = koffi.proto("intptr_t", ["void *","uint32","uintptr_t","intptr_t","uintptr_t","uintptr_t"]);
+    const type = koffi.proto("intptr_t", ["void *", "uint32", "uintptr_t", "intptr_t", "uintptr_t", "uintptr_t"]);
     const queue = [];
     const proc = koffi.register((window, msg, wp, lp) => {
         const event = notification(msg, Number(wp), Number(lp), sessionId);

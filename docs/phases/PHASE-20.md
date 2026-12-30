@@ -1,6 +1,6 @@
 # Phase 20 - Performance, scalability and live updates
 
-2026-12-29 | Windows x64, Node 24.24.0 | Local checks only. [Phase 15](PHASE-15.md) production HOLD remains. Companion revisions: [API](<../../../EMS V2/README.md>) bc29dce and [dashboard](../../../EMS-CLIENT-RF/README.md) dd8e652.
+2026-12-29 | Windows x64, Node 24.24.0 | Local checks only. [Phase 15](PHASE-15.md) production HOLD remains. Companion revisions: [API](https://github.com/strengerx/ems-server/blob/main/README.md) bc29dce and [dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) dd8e652.
 
 ## Transport decision: Socket.IO, not SSE
 

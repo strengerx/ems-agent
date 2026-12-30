@@ -1,6 +1,6 @@
 # Phase 19 - Security and access control
 
-**2026-12-29 | Verified locally | Production HOLD** - [Phase 15](PHASE-15.md) still governs release. Companion revisions: [API](<../../../EMS V2/README.md>) d85c968 and [dashboard](../../../EMS-CLIENT-RF/README.md) 178a1c3. This is not a signed candidate or independent release review.
+**2026-12-29 | Verified locally | Production HOLD** - [Phase 15](PHASE-15.md) still governs release. Companion revisions: [API](https://github.com/strengerx/ems-server/blob/main/README.md) d85c968 and [dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) 178a1c3. This is not a signed candidate or independent release review.
 
 ## Upgrade and operation
 

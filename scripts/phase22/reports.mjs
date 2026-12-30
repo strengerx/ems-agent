@@ -12,9 +12,9 @@ export async function checkReports({page, subject, text, button, pass, apiCall, 
     await page.locator("select[name=employeeId] option").nth(1).waitFor({state:"attached"});
     await page.locator("select[name=employeeId]").selectOption(subject.id);
     await button("Apply report").click();
-    await page.getByText(/Weekly.*Fixture/).waitFor();
+    await page.locator("p").filter({hasText:/Weekly.*Fixture/}).waitFor();
     await button("Periods").click();
-    await text("Period starting (UTC)");
+    await text("Period starting (Asia/Kolkata)");
     await button("Employees").click();
     await page.getByRole("columnheader",{name:"Employee",exact:true}).waitFor();
     for (const format of ["CSV","Excel"]) {
@@ -48,7 +48,7 @@ export async function checkReports({page, subject, text, button, pass, apiCall, 
     await apiCall("reports?from=2024-01-01&to=2025-01-01",{},400);
     const example = {
         employeeId:subject.id,deviceId:"boundary",appName:"Editor.exe",
-        startedAt:new Date("2024-03-31T23:59:59.500Z"),endedAt:new Date("2024-04-01T00:00:02Z"),
+        startedAt:new Date("2024-03-31T18:29:59.500Z"),endedAt:new Date("2024-03-31T18:30:02Z"),
         duration:2.5,receiptScope:"a".repeat(64),receiptDigest:"b".repeat(64),
     };
     await Activity.insertMany([{...example,uuid:randomUUID()},
@@ -63,5 +63,5 @@ export async function checkReports({page, subject, text, button, pass, apiCall, 
     const clipped = await apiCall("reports?from=2024-04-01&to=2024-04-01&employeeId="+subject.id);
     assert.equal(clipped.rows[0].ms,2000);
     assert.equal((await apiCall("reports"+query+"&employeeId="+"0".repeat(24))).rows.length,0);
-    pass("UTC clipping, Sunday/Monday and month boundaries, unsigned exclusion and report role enforcement");
+    pass("Kolkata midnight clipping, Sunday/Monday and month boundaries, unsigned exclusion and report role enforcement");
 }

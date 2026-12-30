@@ -1,3 +1,4 @@
+import { localClock, validZone } from "./clock.js";
 import { createHash } from "node:crypto";
 
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -7,7 +8,7 @@ const instant = text => typeof text === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:
     ? Date.parse(text) : NaN;
 
 export function parsePolicy(p) {
-    if (!p || !identifier(p.revision) || !Number.isFinite(instant(p.expiresAt)) ||
+    if (!p || !validZone(p.zone) || !identifier(p.revision) || !Number.isFinite(instant(p.expiresAt)) ||
         !Array.isArray(p.days) || !p.days.length || !p.days.every(n => Number.isInteger(n) && n >= 0 && n <= 6) ||
         !Number.isInteger(p.startMinute) || !Number.isInteger(p.endMinute) ||
         p.startMinute < 0 || p.endMinute > 1440 || p.endMinute <= p.startMinute ||
@@ -17,9 +18,8 @@ export function parsePolicy(p) {
 }
 
 function inHours(policy, at) {
-    const date = new Date(at);
-    const minute = date.getHours() * 60 + date.getMinutes();
-    return policy.days.includes(date.getDay()) && minute >= policy.startMinute && minute < policy.endMinute;
+    const {day,minute}=localClock(at,policy.zone);
+    return policy.days.includes(day) && minute >= policy.startMinute && minute < policy.endMinute;
 }
 
 function allowed(policy, name) {
@@ -109,7 +109,7 @@ export function createPrivacy(load, now = Date.now, ticks = () => performance.no
             !Number.isFinite(row.duration) || row.duration < 0 || row.policy_id !== active.scope ||
             row.device_id !== device.device_id || !allowed(policy, row.app_name) || row.window_title != null) return false;
         const start = instant(row.started_at), end = instant(row.ended_at);
-        return start <= end && end <= now() && new Date(start).toDateString() === new Date(end).toDateString() &&
+        return start <= end && end <= now() && localClock(start,policy.zone).date === localClock(end,policy.zone).date &&
             inHours(policy, start) && inHours(policy, end);
     }
     return {

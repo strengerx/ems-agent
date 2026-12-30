@@ -57,14 +57,14 @@ Rejoining and obtaining a fresh grant are required for delivery.
 ## Repeatable local staging
 
 On Windows x64 with pinned Node 24.24.0, installed agent and adjacent
-[EMS server dependencies](<../../../EMS V2/package.json>) and MongoDB Server 8.0, run
+[EMS server dependencies](https://github.com/strengerx/ems-server/blob/main/package.json) and MongoDB Server 8.0, run
 `npm run test:staging:local` from the agent checkout. An optional argument after `--`
 selects the installed mongod executable. The [runner](../../scripts/phase05/staging.mjs)
 creates temporary storage, a new loopback database process and a dedicated Express listener.
 It verifies the MongoDB PID before using or shutting down the instance. It uses synthetic
 credentials sealed with CurrentUser DPAPI, the real agent worker, the adjacent
-[device signature middleware](<../../../EMS V2/src/middlewares/verifyDeviceSignature.js>) and
-[credential service](<../../../EMS V2/src/services/device-credential.service.js>).
+[device signature middleware](https://github.com/strengerx/ems-server/blob/main/src/middlewares/verifyDeviceSignature.js) and
+[credential service](https://github.com/strengerx/ems-server/blob/main/src/services/device-credential.service.js).
 It does not start the normal server, load either checkout's environment file, use the
 running MongoDB service, or change live enrollment. The fault injector is local to this runner.
 
@@ -87,7 +87,7 @@ These results do not qualify the earlier [Phase 13 archive](PHASE-13.md).
 
 ## Shared staging and release decision
 
-Keep bulk disabled by default. The adjacent [existing bulk route](<../../../EMS V2/src/modules/activity/activity.routes.js>)
+Keep bulk disabled by default. The adjacent [existing bulk route](https://github.com/strengerx/ems-server/blob/main/src/modules/activity/activity.routes.js)
 expects the old contract. Do not point v1 traffic at it. The new staging adapter is not
 deployed there. Standalone journal durability does not prove replica failover. The
 in-process grant cache, local timezone, pre-provisioned identities and fixture assignments

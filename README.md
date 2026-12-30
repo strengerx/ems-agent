@@ -1,5 +1,9 @@
 # EMS Agent (V2)
 
+[Operations guide](docs/OPERATIONS.md) ? [EMS server](https://github.com/strengerx/ems-server) ? [EMS client](https://github.com/strengerx/ems-client)
+
+**Release status: lab only.** [Stack audit and rollout conditions](https://github.com/strengerx/ems-agent/blob/main/docs/FINAL-STACK-AUDIT.md)
+
 [Documentation index](docs/README.md) | [Audit](docs/AUDIT.md) | [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | [Phase 13 installer and recovery](docs/phases/PHASE-13.md) | [Phase 14 fleet lab](docs/phases/PHASE-14.md)
 
 Windows lab agent for machine health and optional foreground app observation.
@@ -9,6 +13,10 @@ for the notice, controls, policy example and server changes. Do not use
 foreground observations as attendance or proof of work.
 
 **Release status: HOLD.** See the [dated release review](docs/releases/2026-12-28-2.0.0.md) and [Phase 15 qualification procedure](docs/phases/PHASE-15.md). A successful local evidence check does not authorize rollout.
+
+## Restart without retyping a policy ID
+
+After joining in **Activity privacy**, wait one heartbeat, open the EMS Windows tray icon and choose **Join and remember on this device**. This is optional and limited to that agreement. The terminal alternative is **remember**. See [Windows deployment and participation](docs/phases/PHASE-34.md).
 
 ## Regression checks
 

@@ -87,7 +87,7 @@ try {
     const policy = { revision:"fixture",expiresAt:new Date(Date.now()+300000).toISOString(),
         days:[0,1,2,3,4,5,6],startMinute:0,endMinute:1440,apps:["fixture.exe"],exclude:[] };
     const key = randomBytes(32).toString("hex");
-    Object.assign(process.env, { EMS_ACTIVITY_POLICY_JSON:JSON.stringify(policy),
+    Object.assign(process.env, { EMS_BACKUP_DIR:path.join(temp,"recovery"), EMS_ACTIVITY_POLICY_JSON:JSON.stringify(policy),
         AGENT_API_KEY:key, EMS_AGENT_API_KEY:key });
     const {default:app} = await apiImport("app.js");
     const {initSocketIO} = await apiImport("socket/index.js");
@@ -143,6 +143,10 @@ try {
     const unassigned = await sendDeviceHeartbeat(device);
     assert.equal(unassigned.activityAuthorization.authorized,false);
     pass("private enrollment, DPAPI, signed presence without grant");
+    if (!fleetTest && !process.argv.includes("--load")) {
+        const {verifyFleet}=await import("../phase34/fleet.mjs");
+        await verifyFleet({apiCall,device,sendDeviceHeartbeat,pass});
+    }
     const subject = await Employee.create({name:"Fixture",email:"test@example.invalid",password:randomUUID()});
     await apiCall("devices/"+serverId,{method:"PATCH",body:JSON.stringify({employeeId:subject.id})});
     const web = path.join(root,"../EMS-CLIENT-RF");
@@ -242,9 +246,16 @@ try {
         pass("wrong scope, foreign ID, UUID conflict, policy exclusion and employee deactivation");
         if (browserTest) {
             const { verifyDashboard } = await import("../phase18/browser.mjs");
-            await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
+            const secondBatch = await verifyDashboard({ web, base, temp, admin, Device, Employee, Activity, subject, deviceId,
                 apiImport, apiCall, previewPort, pass, lab:{db,agentImport,device,privacy,getUnsyncedActivities,syncActivitiesToServer,applyReceipt}, heartbeat: details => sendDeviceHeartbeat(device,details) });
+            // Browser and security fixtures share the real loopback IP budget.
+            const remaining=secondBatch+61000-Date.now();
+            if (remaining>0) await new Promise(resolve=>setTimeout(resolve,remaining));
         }
+        const {verifyRetirement}=await import("../phase34/fleet.mjs");
+        await verifyRetirement({apiCall,apiImport,Device,pass});
+        const {checkAccess}=await import("../phase33/access.mjs");
+        await checkAccess({api,apiCall,apiImport,pass,client,base});
         const {verifySecurity} = await import("../phase19/security.mjs");
         await verifySecurity({mongoose, base, headers, admin, serverId, deviceId, apiCall, agentImport,
             apiImport, key, getFirstDevice, buildAuthHeaders, socket, pass, db});

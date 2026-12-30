@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+export async function checkWorkforce({ apiImport, apiCall, supervisor, page, url, participant, department, server, range, pass }) {
+    const { registerEmployee } = await apiImport("modules/auth/auth.service.js");
+    const { employee, token } = await registerEmployee({ name: "Scoped lead", role: "manager",
+        email: "lead@example.invalid", password: randomUUID() });
+    const manager = { headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } };
+    const self = { headers: participant.headers };
+    const owner = String(participant.employee._id);
+    const patch = body => ({ method: "PATCH", body: JSON.stringify(body) });
+    const post = body => ({ method: "POST", body: JSON.stringify(body) });
+    assert.equal((await apiCall("devices", manager)).total, 0);
+    assert.equal((await apiCall("monitoring/operations/fleet", manager)).counts.all, 0);
+    assert.equal((await apiCall("activities", manager)).total, 0);
+    assert.equal((await apiCall("alerts", manager)).total, 0);
+    await apiCall("devices/" + server, manager, 404);
+    await apiCall("attendance?employeeId=" + owner, manager, 403);
+    await apiCall("departments", { ...manager, ...post({ name: "Forbidden" }) }, 403);
+    await apiCall("workforce/settings", { ...manager, ...patch({}) }, 403);
+    await apiCall("workforce/history/" + server, self, 403);
+    await apiCall("employees/" + employee._id, patch({ departmentId: department }));
+    await supervisor.goto(url + "/workforce");
+    await supervisor.locator("summary").click();
+    await supervisor.getByLabel("Parent department").selectOption({ label: "Studio" });
+    await supervisor.getByLabel("Team name").fill("Illustration");
+    await supervisor.getByRole("button", { name: "Create team" }).click();
+    await supervisor.getByText(/Studio → Illustration/).waitFor();
+    const org = await apiCall("workforce");
+    const teamId = org.departments.find(d => d._id === department).teams[0]._id;
+    const { id: shiftId } = await apiCall("workforce/shifts", post({ name: "Night", settings: {
+        zone: "Asia/Kolkata", start: "22:00", end: "06:00", days: [1,2,3,4,5], holidays: [], grace: 5,
+    } }));
+    await apiCall("workforce/settings", patch({ name: "EMS Lab", defaultShift: shiftId, holidays: ["2027-01-01"] }));
+    await apiCall("employees/" + owner, patch({ teamId: "0".repeat(24) }), 400);
+    await supervisor.goto(url + "/workforce?profile=" + owner);
+    await supervisor.getByLabel("Job title").fill("Artist");
+    await supervisor.getByLabel("Team", { exact: true }).first().selectOption(teamId);
+    await supervisor.getByLabel("Reports to").selectOption({ label: "Scoped lead" });
+    await supervisor.getByLabel("Assigned shift").selectOption(shiftId);
+    await supervisor.getByRole("button", { name: "Save profile" }).click();
+    await supervisor.getByText("Changes saved.").waitFor();
+    assert.equal((await apiCall("workforce", manager)).reports[0].jobTitle, "Artist");
+    assert.equal((await apiCall("devices", manager)).total, 1);
+    assert.equal((await apiCall("devices/overview", manager)).total, 1);
+    assert.equal((await apiCall("monitoring/operations/fleet", manager)).counts.all, 1);
+    assert.equal((await apiCall("monitoring/status?ids=" + server, manager)).length, 1);
+    const foreign = (await apiCall("employees?q=Fixture")).data[0]._id;
+    for (const path of ["reports/profile", "reports", "productivity"])
+        await apiCall(path + range + "&employeeId=" + foreign, manager, 403);
+    assert.ok((await apiCall("reports" + range, manager)).rows.every(r => r.employeeId === owner));
+    assert.equal((await apiCall("attendance", self)).settings.start, "22:00");
+    await page.goto(url + "/workforce");
+    await page.getByLabel("First day").fill("2027-01-04");
+    await page.getByLabel("Last day").fill("2027-01-06");
+    await page.getByRole("button", { name: "Request leave" }).click();
+    await page.getByText("Pending", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const request = (await apiCall("workforce/leave", manager)).data[0]._id;
+    await apiCall("workforce/leave", { ...self, ...post({ from: "2027-01-06", to: "2027-01-08", kind: "Personal" }) }, 409);
+    const approve = patch({ state: "Approved" });
+    await apiCall("workforce/leave/" + request, { ...self, ...approve }, 403);
+    await apiCall("workforce/leave/" + request, { ...manager, ...approve });
+    await apiCall("workforce/leave/" + request, { ...manager, ...approve }, 409);
+    const calendar = await apiCall("attendance?month=2027-01", self);
+    assert.deepEqual(calendar.leave.sort(), ["2027-01-04","2027-01-05","2027-01-06"]);
+    assert.deepEqual(calendar.holidays, ["2027-01-01"]);
+    const { checkExecutive } = await import("../phase30/executive.mjs");
+    await checkExecutive({ apiImport, apiCall, supervisor, manager, self, department, pass });
+    await apiCall("employees/" + employee._id, patch({ departmentId: null }));
+    assert.equal((await apiCall("devices", manager)).total, 0);
+    assert.equal((await apiCall("workforce/leave", manager)).total, 0);
+    await apiCall("employees/" + owner, patch({ active: false }));
+    await apiCall("workforce", self, 401);
+    const history = await apiCall("workforce/history/" + server);
+    assert.equal(history[0].to, "Unassigned");
+    assert.match(history[0].from, /Attendance lab/);
+    assert.ok(history.length >= 2);
+    assert.equal((await apiCall("devices/" + server)).employeeId, null);
+    pass("workforce hierarchy, scoped manager access and revocation, overnight schedule, leave, offboarding and reassignment history");
+}

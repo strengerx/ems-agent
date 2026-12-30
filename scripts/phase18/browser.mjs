@@ -20,6 +20,7 @@ export async function verifyDashboard({
     pass,
     lab, heartbeat,
 }) {
+    const started = Date.now();
     const requireWeb = createRequire(path.join(web, "package.json"));
     const { chromium } = requireWeb("playwright-core");
     const { build, preview } = await import(pathToFileURL(requireWeb.resolve("vite")));
@@ -30,7 +31,9 @@ export async function verifyDashboard({
         password: randomUUID(),
         role: "manager",
     };
-    const { token: managerToken } = await registerEmployee(manager);
+    const { token: managerToken, employee: supervisorAccount } = await registerEmployee(manager);
+    // The original fleet-wide regression suite uses an explicitly authorized manager.
+    await Employee.updateOne({_id:supervisorAccount._id},{allDepartments:true});
     const target = await Device.findOne({ deviceId });
     const managerHeaders = { Authorization: "Bearer " + managerToken, "Content-Type": "application/json" };
     const patch = { method: "PATCH", body: JSON.stringify({ employeeId: subject.id }) };
@@ -56,6 +59,34 @@ export async function verifyDashboard({
         storage: { pending: 4, held: 2, paused: true, reason: "disk" },
         metrics: { cpuPercent: 22 },
     });
+    const stale=await Device.findOneAndUpdate({deviceId:"lab-54"},{
+        status:"online",lastSeen:new Date(Date.now()-86400000),
+    },{returnDocument:"after"});
+    const health=await apiCall("monitoring/status?ids="+target.id+","+stale.id);
+    const old=health.find(r=>r.id===stale.id);
+    assert.equal(old.presence.state,"Heartbeat timed out");
+    assert.equal(old.app,null);
+    assert.equal(health.find(r=>r.id===target.id).presence.online,true);
+    assert.equal((await apiCall("devices?q=Station%2054")).data[0].status,"offline");
+    pass("stale online flag cannot override the server heartbeat deadline");
+    const fleet=await apiCall("monitoring/operations/fleet?view=warnings",{headers:managerHeaders});
+    assert.equal(fleet.counts.all,56);
+    assert.equal(fleet.counts.offline,55);
+    assert.equal(fleet.counts.warnings,1);
+    assert.equal(fleet.cards.length,1);
+    assert.ok(!JSON.stringify(fleet).includes("activityGrant"));
+    const {recordReceipt}=await lab.agentImport("ops/events.js");
+    recordReceipt(0,1);
+    await heartbeat({storage:{pending:1,held:0,paused:false}});
+    const failedBatch=await apiCall("monitoring/operations/fleet?view=warnings");
+    assert.equal(failedBatch.cards[0].storage.unverifiedReceipt,true);
+    recordReceipt(1,1);
+    await heartbeat({storage:{pending:0,held:0,paused:false}});
+    const cleared=await apiCall("monitoring/operations/fleet");
+    assert.equal(cleared.counts.warnings,0);
+    assert.ok(cleared.cards[0].storage.lastAcceptedUploadAt);
+    await heartbeat({storage:{pending:4,held:2,paused:true,reason:"disk"},metrics:{cpuPercent:22}});
+    pass("unconfirmed receipt warning and recovery on a subsequent confirmed batch");
     const overview = await apiCall("devices/overview");
     assert.equal(overview.total, 56);
     assert.equal(overview.online, 1);
@@ -114,6 +145,47 @@ export async function verifyDashboard({
         };
         await login(admin);
         await text("1 with sync warnings");
+        await page.getByLabel("Application chart scale").selectOption("peak");
+        await button("Toggle colour theme").click();
+        const dark = () => page.evaluate(()=>document.documentElement.classList.contains("dark"));
+        const changed = await dark();
+        await page.reload();
+        await text("1 with sync warnings");
+        assert.equal(await dark(),changed);
+        if(process.argv.includes("--preview")) await page.screenshot({path:path.join(process.env.TEMP,"ems32-theme.png")});
+        await button("Toggle colour theme").click();
+        assert.notEqual(await dark(),changed);
+        await page.keyboard.press("Control+k");
+        const palette = page.getByRole("dialog",{name:"Search workspace"});
+        await palette.getByRole("combobox").fill("Station 54");
+        await palette.getByText("Device · Station 54").waitFor();
+        await page.keyboard.press("Enter");
+        await text("Station 54");
+        await page.setViewportSize({width:390,height:844});
+        await button("Menu").click();
+        await page.getByRole("dialog",{name:"Navigation"}).getByRole("link",{name:"Dashboard"}).click();
+        await text("1 with sync warnings");
+        if(process.argv.includes("--preview")) await page.screenshot({path:path.join(process.env.TEMP,"ems32-mobile.png")});
+        await page.setViewportSize({width:1440,height:940});
+        pass("theme persistence, chart controls, keyboard directory search and mobile navigation");
+        await apiCall("deployments",{headers:managerHeaders},403);
+        await page.getByRole("link",{name:"Deployments",exact:true}).click();
+        await text("Agent health");
+        await page.getByLabel("Filter group").fill("Lab");
+        await button("Filter inventory").click();
+        await text("1 device");
+        await page.getByRole("link",{name:"Account security",exact:true}).click();
+        await text("Two-factor authentication");
+        await page.getByLabel("Role name").fill("Login reviewer");
+        await page.getByLabel("signals.read",{exact:true}).check();
+        await button("Create custom role").click();
+        await page.locator('select[name="roleId"] option').filter({hasText:"Login reviewer"}).waitFor({state:"attached"});
+        await page.getByLabel("Review unusual events only").check();
+        await page.getByLabel("Current password",{exact:true}).first().fill(admin.password);
+        await button("Set up MFA").click();
+        await button("Enable MFA").waitFor();
+        await button("Hide keys").click();
+        pass("security center, grant creation, login review and authenticator setup");
         await page.getByRole("link",{name:"Attendance",exact:true}).click();
         await text("Not checked in");
         await page.locator("summary").click();
@@ -121,9 +193,21 @@ export async function verifyDashboard({
         await button("Save schedule").click();
         await text("Schedule saved.");
         await page.getByRole("link", {name:"Security history"}).click();
-        await text("POST auth/login");
+        await page.getByRole("cell",{name:"POST auth/login",exact:true}).first().waitFor();
+        const stamp = page.locator("td.font-mono").first();
+        assert.match(await stamp.innerText(),/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+        assert.match(await stamp.evaluate(el=>getComputedStyle(el).fontFamily),/Sentient/);
         await page.getByRole("link", { name: "Employees", exact: true }).click();
         await text("3 matching accounts");
+        await button("Sign out all").first().click();
+        await button("Cancel").click();
+        await page.getByText("Filter this page",{exact:false}).click();
+        await page.getByLabel("Contains",{exact:true}).fill("nonexistent-result");
+        await text("No matches on this page.");
+        await button("Clear page filters").click();
+        await button("Name").click();
+        await page.locator('th[aria-sort="ascending"]').waitFor();
+        pass("confirmation cancellation and page filtering, reset and sorting");
         await page.getByLabel("Search employees").fill("Fixture");
         await button("Search").click();
         await text("1 matching account");
@@ -136,6 +220,12 @@ export async function verifyDashboard({
         await button("Clear").click();
         await page.getByRole("link", { name: "Devices", exact: true }).click();
         await text("4 pending · 2 held");
+        const lastSeen=page.locator('button[title$="Asia/Kolkata"]').first();
+        await lastSeen.hover();
+        assert.match(await lastSeen.getAttribute("title"),/\d{2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2} Asia\/Kolkata$/);
+        await lastSeen.click();
+        assert.equal(await lastSeen.innerText(),await lastSeen.getAttribute("title"));
+        await lastSeen.click();
         await button("Credentials").first().click();
         await button("Issue ticket").click();
         const recovery = page.getByLabel(/One-time recovery ticket/);
@@ -189,6 +279,8 @@ export async function verifyDashboard({
         await text("1 event · Newest first");
         await text(deviceId);
         const {checkReports} = await import("../phase22/reports.mjs");
+        const {checkAlerts} = await import("../phase27/alerts.mjs");
+        await checkAlerts({apiImport,Device,page,button,text,apiCall,managerHeaders,pass});
         await checkReports({page,subject,text,button,pass,apiCall,managerHeaders,apiImport,Activity});
         await button("Sign out").click();
         await page.locator("input[type=email]").waitFor();
@@ -214,10 +306,17 @@ export async function verifyDashboard({
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const {checkAttendance} = await import("../phase23/attendance.mjs");
         const participant=await checkAttendance({page,button,text,pass,url,apiCall,managerHeaders,registerEmployee,subject,target});
+        // Several browser identities and the API fixtures share a single loopback IP.
+        // Start the second half in a fresh API rate window even on fast machines.
+        const remaining = started + 61000 - Date.now();
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve,remaining));
+        const secondBatch = Date.now();
         const {checkMonitoring}=await import("../phase23-1/monitoring.mjs");
-        await checkMonitoring({page,browser,url,admin,apiCall,pass,participant,managerHeaders,Activity,heartbeat,...lab});
+        await apiCall("alerts",{headers:participant.headers},403);
+        await checkMonitoring({page,browser,url,admin,apiImport,apiCall,pass,participant,managerHeaders,Activity,heartbeat,...lab});
         assert.deepEqual(errors, []);
         pass("activity filters and pages, role restrictions, mobile viewport and browser errors");
+        return secondBatch;
     } finally {
         await browser?.close();
         await server?.close();

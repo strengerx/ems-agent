@@ -1,5 +1,9 @@
 # EMS Agent documentation
 
+[Windows operations guide](OPERATIONS.md)
+
+[Final stack audit — Phase 34: features, flow, risks and roadmap](FINAL-STACK-AUDIT.md)
+
 [Project overview](../README.md) | [Original audit](AUDIT.md) | [Implementation plan](IMPLEMENTATION-PLAN.md)
 
 **Rollout: HOLD.** Phase numbers follow the audit, not completion order. [Phase 15 release decision](releases/2026-12-28-2.0.0.md): no pilot authorized. Shared staging and independent review are outstanding. Reports describe local results at the time of each run, not approval for later builds. Links to generated evidence under the output directory are local to the test machine.
@@ -31,3 +35,15 @@
 | 22 | [Reporting and analytics](phases/PHASE-22.md) |
 | 23 | [Attendance and work sessions](phases/PHASE-23.md) |
 | 23.1 | [Activity delivery, consent and live apps](phases/PHASE-23.1.md) |
+| 23.2 | [Windows tray and employee activity privacy](phases/PHASE-23.2.md) |
+| 24 | [Device presence and live activity diagnostics](phases/PHASE-24.md) |
+| 25 | [Real-time operations dashboard](phases/PHASE-25.md) |
+| 26 | [Employee profiles and advanced analytics](phases/PHASE-26.md) |
+| 27 | [Notifications, alerts and incident management](phases/PHASE-27.md) |
+| 28 | [Productivity and application intelligence](phases/PHASE-28.md) |
+| 29 | [Organization and workforce management](phases/PHASE-29.md) |
+| 30 | [Advanced reporting and business intelligence](phases/PHASE-30.md) |
+| 31 | [Settings, administration and system control](phases/PHASE-31.md) |
+| 32 | [Dashboard design and interaction](phases/PHASE-32.md) |
+| 33 | [Enterprise security and access control](phases/PHASE-33.md) |
+| 34 | [Windows deployment, fleet and remembered participation](phases/PHASE-34.md) |

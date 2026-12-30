@@ -1,7 +1,7 @@
 # Phase 22 - Reporting and analytics
 
 2026-12-29 | Windows x64, Node 24.24.0 | Verified locally.
-[API](<../../../EMS V2/README.md>) 6d9a799 and [dashboard](../../../EMS-CLIENT-RF/README.md) 0924b71.
+[API](https://github.com/strengerx/ems-server/blob/main/README.md) 6d9a799 and [dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) 0924b71.
 The [Phase 15](PHASE-15.md) production hold remains.
 
 ## Using Reports

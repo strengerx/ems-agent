@@ -6,7 +6,7 @@
 
 ## How to execute the plan
 
-Use the [workspace audit](AUDIT.md) for reproduced Windows failures, [independent audit](<D:/PRODUCTION READINESS/EMS-V2-Audit.md>) for Preview 1's phase numbering and proposed fixes, and [release checklist](<D:/PRODUCTION READINESS/PRODUCTION_READINESS.md>) for the decision record. The latter two references are local to the review machine. Record their versions in the release record.
+Use the [workspace audit](AUDIT.md) for reproduced Windows failures, independent audit (EMS-V2-Audit.md, external review input) for Preview 1's phase numbering and proposed fixes, and release checklist (PRODUCTION_READINESS.md, external review input) for the decision record. The latter two references are local to the review machine. Record their versions in the release record.
 
 The workspace passed 11 tests under Node 24.24.0. Five failed under Node 26 with a mismatched SQLite binary. Preview 1 reported 27 passing Linux tests and zero production dependency findings on a different lockfile. **Do not transfer those results to this checkout.** If the preview source becomes available, compare it phase by phase and run the same acceptance tests. Otherwise implement against the current source; its absence need not delay work.
 
@@ -283,6 +283,54 @@ Next: agree shared registration, heartbeat and receipt contracts and test them o
 ## Phase 23.1 - Activity privacy and delivery
 
 [Managed policy and consent](phases/PHASE-23.1.md) covers opt-in delivery, restricted live app visibility and SQLite-to-dashboard verification.
+
+## Phase 23.2 - Employee agent experience
+
+[Windows tray and employee activity privacy](phases/PHASE-23.2.md) adds local graphical review, startup prompts, device names, personal history and activation guidance.
+
+## Phase 24 - Device presence and live activity diagnostics
+
+[Heartbeat and visibility checks](phases/PHASE-24.md) distinguish dashboard transport, device presence, authorization, freshness and delivery.
+
+## Phase 25 - Real-time operations dashboard
+
+[Operations dashboard](phases/PHASE-25.md) covers department assignment, scoped live cards and counts, receipt diagnostics and 24-hour usage timelines.
+
+## Phase 26 - Employee profiles and advanced analytics
+
+[Profiles and analytics](phases/PHASE-26.md) compare recorded attendance, categorized app time and device health with department filters and employee exports.
+
+## Phase 27 - Notifications, alerts and incident management
+
+[Notification center](phases/PHASE-27.md) tracks device, synchronization, resource and policy incidents with configurable thresholds, acknowledgment, recovery and filtered history.
+
+## Phase 28 - Productivity and application intelligence
+
+[Productivity and My insights](phases/PHASE-28.md) compare confirmed app time by classification with separately recorded attendance, declared idle pauses and per-shift targets. Includes department overrides and scoped summary exports.
+
+## Phase 29 - Organization and workforce management
+
+[Workforce and My workplace](phases/PHASE-29.md) cover department and team assignments, manager access, onboarding, shifts, holidays, leave, offboarding and device assignment history.
+
+## Phase 30 - Advanced reporting and business intelligence
+
+[Executive reporting](phases/PHASE-30.md) compares department utilization, attendance and application time, with private saved configurations, scheduled snapshots and role-restricted exports.
+
+## Phase 31 - Settings, administration and system control
+
+[Settings and system control](phases/PHASE-31.md) centralize display and agent preferences, notification delivery, retention, encrypted recovery copies, health and revision rollback.
+
+## Phase 32 - Dashboard design and interaction
+
+[Dashboard modernization](phases/PHASE-32.md) unifies navigation, themes, role-aware search, tables, chart exploration and action feedback.
+
+## Phase 33 - Enterprise security and access control
+
+[Account security](phases/PHASE-33.md) adds authenticator enrollment, access restrictions, delegated security grants, dual approval and session oversight.
+
+## Phase 34 - Agent deployment and fleet management
+
+[Windows deployment and fleet](phases/PHASE-34.md) covers per-user MSI packaging, signed cached updates, rings, retirement and an optional remembered agreement. Production signing and Windows rollout qualification remain open.
 
 ## Decision record and first work package
 

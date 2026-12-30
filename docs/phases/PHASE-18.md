@@ -2,8 +2,8 @@
 
 2026-12-29 | Verified locally in Edge | [Production HOLD](PHASE-15.md)
 
-Companion versions: [API](<../../../EMS V2/README.md>) 8f4c5f8 and
-[dashboard](../../../EMS-CLIENT-RF/README.md) efa047c. Use the same agent
+Companion versions: [API](https://github.com/strengerx/ems-server/blob/main/README.md) 8f4c5f8 and
+[dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) efa047c. Use the same agent
 checkout as this report for the [browser suite](../../scripts/phase18/browser.mjs).
 
 ## What operators can do
@@ -51,7 +51,7 @@ chunk from 503.78 kB to 376.38 kB. API tests: 21 passed. Agent tests: 90 passed.
 
 ## Remaining qualification
 
-Use explicit production origins and HTTPS. Rehearse the [database upgrade](<../../../EMS V2/README.md>)
+Use explicit production origins and HTTPS. Rehearse the [database upgrade](https://github.com/strengerx/ems-server/blob/main/README.md)
 on a backup before any existing-site deployment. Check hosted browser sessions,
 fleet-scale load, time-zone policy, signed builds and rollback separately.
 This test used a disposable local server, not the production service.

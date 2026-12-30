@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkMonitoring({page,browser,url,admin,apiCall,pass,participant,managerHeaders,
+export async function checkMonitoring({page,browser,url,admin,apiImport,apiCall,pass,participant,managerHeaders,
     Activity,heartbeat,db,agentImport,device,privacy,getUnsyncedActivities,syncActivitiesToServer,applyReceipt}) {
     const server=device.service_server_id;
     const supervisor=await browser.newPage({viewport:{width:1440,height:940}});
@@ -8,7 +8,7 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     const click = (p,name)=>p.getByRole("button",{name,exact:true}).click();
     const see = (p,value)=>p.getByText(value,{exact:true}).first().waitFor();
     const status = async ()=> (await apiCall("monitoring/status?ids="+server))[0];
-    await apiCall("devices/"+server,{method:"PATCH",body:JSON.stringify({employeeId:participant.employee._id})});
+    await apiCall("devices/"+server,{method:"PATCH",body:JSON.stringify({employeeId:participant.employee._id,hostname:"Lab workstation"})});
     await apiCall("monitoring",{method:"PATCH",headers:managerHeaders,body:'{"policy":null}'},403);
     await apiCall("monitoring/status?ids="+server,{headers:participant.headers},403);
     await supervisor.goto(url+"/monitoring");
@@ -16,8 +16,21 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     await supervisor.locator("input[type=password]").fill(admin.password);
     await supervisor.locator("button[type=submit]").click();
     await see(supervisor,"Fleet overview");
+    for(const path of ["fleet","usage","departments"])
+        await apiCall("monitoring/operations/"+path,{headers:participant.headers},403);
+    await supervisor.getByRole("link",{name:"Employees",exact:true}).click();
+    await supervisor.getByText("Add department",{exact:true}).click();
+    await supervisor.getByLabel("Department name").fill("Studio");
+    await click(supervisor,"Create department");
+    const picker=supervisor.getByLabel("Department for Attendance lab");
+    await picker.locator("option").filter({hasText:"Studio"}).waitFor({state:"attached"});
+    const assigned=supervisor.waitForResponse(r=>r.request().method()==="PATCH" && r.url().includes("/employees/"));
+    await picker.selectOption({label:"Studio"});
+    assert.equal((await assigned).status(),200);
+    const department=(await apiCall("monitoring/operations/departments"))[0]._id;
+    const fleetPath="monitoring/operations/fleet?department="+department;
     await supervisor.getByRole("link",{name:"Activity privacy"}).click();
-    await supervisor.locator("summary").click();
+    await supervisor.getByText("Configure activity policy",{exact:true}).click();
     await supervisor.locator("textarea[name=apps]").fill("sample.exe, private.exe");
     await supervisor.locator("textarea[name=exclude]").fill("private.exe");
     await supervisor.locator("input[name=live]").check();
@@ -25,6 +38,7 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     await see(supervisor,"Policy updated.");
     const {policy}=await apiCall("monitoring");
     assert.equal(policy.live,true);
+    assert.equal(policy.zone,"Asia/Kolkata");
     const beat=async()=>{
         const ticket=privacy.request();
         const reply=await heartbeat({activityPolicy:ticket,storage:{pending:0,paused:false}});
@@ -38,11 +52,17 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     await page.setViewportSize({width:1440,height:940});
     await page.goto(url+"/monitoring");
     await see(page,"Join policy");
+    await see(page,"Lab workstation");
+    await see(page,"Activation checklist");
     assert.ok(await page.getByRole("button",{name:"Join policy"}).isDisabled());
     await page.getByRole("checkbox").check();
     await click(page,"Join policy");
     await see(page,"Pause participation");
     assert.ok(await beat());
+    const {memory}=await agentImport("privacy/runtime.js");
+    assert.equal(memory.available(),true);
+    assert.equal(memory.remember(),true);
+    assert.equal(memory.remembered(),true);
     const {createTimeline}=await agentImport("repositories/timeline.js");
     const {setCurrentActivity}=await agentImport("state/activity.state.js");
     assert.equal(privacy.project({app:"private.exe"},device),null);
@@ -54,11 +74,27 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     assert.ok(await beat());
     const current=await status();
     assert.equal(current.app,"sample.exe");
+    const fleet=await apiCall(fleetPath,{headers:managerHeaders});
+    assert.equal(fleet.counts.all,1);
+    assert.equal(fleet.counts.authorized,1);
+    assert.ok(!JSON.stringify(fleet).includes("sample.exe"));
+    await supervisor.goto(url+"/");
+    await supervisor.getByLabel("Filter department").selectOption({label:"Studio"});
+    await supervisor.locator("article").getByText("sample.exe",{exact:true}).waitFor();
     assert.equal(current.collection,"Observing");
     assert.equal(current.delivery,"Ready");
     await supervisor.goto(url+"/devices");
     await see(supervisor,"sample.exe");
     await see(supervisor,"Authorization: Granted");
+    await see(supervisor,"online");
+    const pattern="**/api/monitoring/status?**";
+    await supervisor.route(pattern,route=>route.fulfill({status:503,body:"{}"}));
+    await supervisor.getByText(/Live status unavailable/).waitFor();
+    assert.equal(await supervisor.getByText("sample.exe",{exact:true}).count(),0);
+    await see(supervisor,"Unknown");
+    await supervisor.unroute(pattern);
+    await see(supervisor,"sample.exe");
+    pass("status outage masks live app and marks presence unknown until recovery");
     timeline.interrupt();
     setCurrentActivity(null);
     const rows=getUnsyncedActivities(item.scope);
@@ -72,9 +108,73 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     assert.ok(!JSON.stringify(saved).includes("never-share"));
     await click(page,"Pause participation");
     await see(page,"Resume participation");
+    await see(page,"My activity history");
+    await see(page,"sample.exe");
+    const history=await apiCall("monitoring/history",{headers:participant.headers});
+    assert.ok(history.items.some(row=>row._id===String(saved._id)));
+    assert.ok(!(await apiCall("monitoring/history")).items.some(row=>row._id===String(saved._id)));
+    await apiCall("monitoring/history?employeeId="+participant.employee._id,{headers:managerHeaders},400);
     assert.equal((await status()).app,null);
     await assert.rejects(syncActivitiesToServer(device,rows),e=>e.grantDenied);
+    assert.equal(await beat(),false);
+    assert.equal(memory.remembered(),false);
     await see(supervisor,"Authorization: Participation paused");
+    assert.equal((await apiCall(fleetPath)).counts.authorized,0);
+    const usage=await apiCall("monitoring/operations/usage?department="+department,{headers:managerHeaders});
+    assert.deepEqual(usage.apps,[{_id:"sample.exe",ms:1000}]);
+    assert.equal(usage.timeline[0].employeeId,String(participant.employee._id));
+    await supervisor.goto(url+"/");
+    await supervisor.getByLabel("Filter department").selectOption({label:"Studio"});
+    await supervisor.locator("article").getByRole("button",{name:"Attendance lab"}).click();
+    await see(supervisor,"Application usage");
+    await supervisor.locator("#workday ol").getByText("sample.exe",{exact:true}).waitFor();
+    await see(supervisor,"All employees");
+    const from=new Date(Date.now()-86400000).toISOString().slice(0,10);
+    const to=new Date(Date.now()+86400000).toISOString().slice(0,10);
+    const range="?from="+from+"&to="+to;
+    const personal=range+"&employeeId="+participant.employee._id;
+    await apiCall("reports/profile"+personal,{headers:participant.headers},403);
+    await apiCall("reports/profile/export/csv"+personal,{method:"POST",headers:managerHeaders},403);
+    await apiCall("reports/profile"+personal+"&departmentId="+department,{},400);
+    for(const period of ["day","week","month"]){
+        const report=await apiCall("reports/profile"+personal+"&period="+period,{headers:managerHeaders});
+        assert.equal(report.periods.reduce((sum,p)=>sum+(p.observed??0),0),1000);
+        assert.equal(report.periods.reduce((sum,p)=>sum+p.shifts,0),1);
+        assert.ok(report.periods.some(p=>p.samples>0));
+        assert.equal(report.apps[0].category,"Other");
+        assert.equal(report.deviceCount,1);
+        const team=await apiCall("reports/profile"+range+"&departmentId="+department+"&period="+period);
+        assert.deepEqual(team.periods,report.periods);
+        assert.equal(team.memberCount,1);
+        assert.equal(team.devices.length,0);
+    }
+    await supervisor.getByRole("link",{name:"Employee profile"}).click();
+    await see(supervisor,"Attendance and activity");
+    await see(supervisor,"Device health trends");
+    await supervisor.getByLabel("Group by").selectOption("week");
+    await click(supervisor,"Apply dates");
+    await see(supervisor,"Application categories");
+    for(const name of ["CSV","Excel"]){
+        const pending=supervisor.waitForEvent("download");
+        await click(supervisor,name);
+        const file=await pending;
+        assert.equal(await file.failure(),null);
+        assert.match(file.suggestedFilename(),/^employee-.*\.(csv|xlsx)$/);
+    }
+    await supervisor.getByLabel("Department",{exact:true}).selectOption({label:"Studio"});
+    await supervisor.getByRole("heading",{name:"Studio",exact:true}).waitFor();
+    await see(supervisor,"Device health trends");
+    assert.equal(await supervisor.getByRole("button",{name:"CSV",exact:true}).count(),0);
+    await supervisor.setViewportSize({width:390,height:844});
+    assert.ok(await supervisor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    pass("employee profile, three periods, scoped department analytics, health trends, permissions and exports");
+    await supervisor.goto(url+"/");
+    await see(supervisor,"Lab workstation");
+    await supervisor.setViewportSize({width:390,height:844});
+    assert.ok(await supervisor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await supervisor.locator("article").filter({hasText:"Lab workstation"}).getByRole("link",{name:"Connections"}).click();
+    await see(supervisor,"Connection history");
+    pass("department assignment, scoped operations cards, authorized count, employee timeline and usage chart");
     await supervisor.goto(url+"/activities");
     await see(supervisor,"sample.exe");
     await click(page,"Decline");
@@ -83,6 +183,12 @@ export async function checkMonitoring({page,browser,url,admin,apiCall,pass,parti
     await apiCall("monitoring",{method:"PATCH",body:'{"policy":null}'});
     await beat();
     assert.equal(privacy.status().state,"no-policy");
+    const { checkProductivity } = await import("../phase28/productivity.mjs");
+    await checkProductivity({supervisor,page,url,apiCall,participant,managerHeaders,department,personal,range,see,click,pass});
+    const {checkControl}=await import("../phase31/control.mjs");
+    await checkControl({apiCall,apiImport,supervisor,managerHeaders,participant,heartbeat,pass});
+    const {checkWorkforce} = await import("../phase29/workforce.mjs");
+    await checkWorkforce({apiImport,apiCall,supervisor,page,url,participant,department,server,range,pass});
     await supervisor.close();
     pass("managed policy, both consent gates, scoped live app, SQLite receipt to MongoDB and Edge history, pause and revocation");
 }

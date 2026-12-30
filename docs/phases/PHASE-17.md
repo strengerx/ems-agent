@@ -2,8 +2,8 @@
 
 2026-12-29 | Local integration verified | Production remains on [HOLD](PHASE-15.md)
 
-Companion commits: [API](<../../../EMS V2/README.md>) 2c972dc and
-[dashboard](../../../EMS-CLIENT-RF/README.md) 53d8c65. The agent owns the
+Companion commits: [API](https://github.com/strengerx/ems-server/blob/main/README.md) 2c972dc and
+[dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) 53d8c65. The agent owns the
 [cross-repository test](../../scripts/phase17/integration.mjs). This is a new
 source baseline, not a promotion of the previous release candidate.
 
@@ -60,7 +60,7 @@ API 21/21 tests passed. Dashboard lint, TypeScript and Vite passed with a
 
 ## Deployment boundaries
 
-- Follow the [API upgrade notes](<../../../EMS V2/README.md>) before upgrading
+- Follow the [API upgrade notes](https://github.com/strengerx/ems-server/blob/main/README.md) before upgrading
   an existing database. Verify the sparse MAC and unique activity indexes.
   No existing installation was migrated during this test.
 - Provide the approved policy as EMS_ACTIVITY_POLICY_JSON, preserving the

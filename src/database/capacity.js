@@ -23,11 +23,11 @@ function queueCounters(db) {
             count(*) FILTER(WHERE sync_status=2), coalesce(sum(${rowBytes("")}),0)
             FROM activities WHERE sync_status IN (0,2);
         CREATE TEMP TRIGGER IF NOT EXISTS queue_add AFTER INSERT ON main.activities
-            BEGIN ${adjust("NEW","+")} END;
+            BEGIN ${adjust("NEW", "+")} END;
         CREATE TEMP TRIGGER IF NOT EXISTS queue_remove AFTER DELETE ON main.activities
-            BEGIN ${adjust("OLD","-")} END;
+            BEGIN ${adjust("OLD", "-")} END;
         CREATE TEMP TRIGGER IF NOT EXISTS queue_change AFTER UPDATE OF sync_status,${fields.join(",")} ON main.activities
-            BEGIN ${adjust("OLD","-")} ${adjust("NEW","+")} END;
+            BEGIN ${adjust("OLD", "-")} ${adjust("NEW", "+")} END;
     `);
     return db.prepare("SELECT pending,held,pending+held AS queueRows,bytes AS queueBytes FROM ems_queue");
 }
@@ -47,7 +47,7 @@ export function isStorageFailure(error) {
 }
 
 export function createCapacity(db, { root, logDir = path.join(root, "logs"),
-    byteLimit = 8 * MiB, statfs = fs.statfsSync, now = Date.now, report = () => {} }) {
+    byteLimit = 8 * MiB, statfs = fs.statfsSync, now = Date.now, report = () => { } }) {
     const counts = queueCounters(db);
     const oldest = db.prepare("SELECT min(julianday(started_at)) FROM activities WHERE sync_status=0").pluck();
     // Persist the pending resume check so restart cannot bypass hysteresis.
@@ -121,10 +121,12 @@ export function createCapacity(db, { root, logDir = path.join(root, "logs"),
         const snapshot = status();
         try {
             const day = oldest.get();
-            return { ...snapshot, ...counts.get(),
+            return {
+                ...snapshot, ...counts.get(),
                 oldestPendingAgeMs: day == null ? null : Math.max(0, Math.round(now() - (day - 2440587.5) * 86400000)),
                 databaseBytes: size(db.name), walBytes: size(db.name + "-wal"),
-                backupBytes: directoryBytes(path.join(root, "backups")), logBytes: directoryBytes(logDir) };
+                backupBytes: directoryBytes(path.join(root, "backups")), logBytes: directoryBytes(logDir)
+            };
         } catch {
             return { ...snapshot, metricsUnavailable: true };
         }

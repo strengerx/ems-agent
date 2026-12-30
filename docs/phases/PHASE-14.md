@@ -10,19 +10,19 @@ real employee records, endpoint enrollment, policy file changes or bulk enableme
 
 ## Compatibility and ownership
 
-The [agent](../../package.json) is 2.0.0. The adjacent [server package](<../../../EMS V2/package.json>)
+The [agent](../../package.json) is 2.0.0. The adjacent [server package](https://github.com/strengerx/ems-server/blob/main/package.json)
 declares 1.0.0; that is not a deployment identifier. Do not pair these builds for rollout.
 The [discovery notes](PHASE-00.md) and the source inventory below describe a candidate only.
 Accountability is assigned by function; the release manager must record named acceptance.
 
 | Accountable function | Observed surface | Required before staging sign-off |
 |---|---|---|
-| Identity API | [Enrollment](<../../../EMS V2/src/modules/enrollment/enrollment.routes.js>) and [registration](<../../../EMS V2/src/modules/device/device.routes.js>) | Bind one-use issuance to tenant, subject and device. Remove registration body logging. Align required agent key without distributing a global secret. |
-| Security engineering | [Signature middleware](<../../../EMS V2/src/middlewares/verifyDeviceSignature.js>) and [credential service](<../../../EMS V2/src/services/device-credential.service.js>) include signature checks and rotation/revocation primitives | Verify principal-to-body binding, replay controls across replicas, rotation, immediate revocation and decommission across all routes. |
-| Activity API / database | [Bulk schema](<../../../EMS V2/src/modules/activity/activity.schema.js>) expects integer durations; [service](<../../../EMS V2/src/modules/activity/activity.service.js>) uses unordered insertion | Agent sends fractional seconds. Agree precision, tenant-scoped idempotency, commit semantics, conflicting UUID handling and correlated per-row receipts. |
+| Identity API | [Enrollment](https://github.com/strengerx/ems-server/blob/main/src/modules/enrollment/enrollment.routes.js) and [registration](https://github.com/strengerx/ems-server/blob/main/src/modules/device/device.routes.js) | Bind one-use issuance to tenant, subject and device. Remove registration body logging. Align required agent key without distributing a global secret. |
+| Security engineering | [Signature middleware](https://github.com/strengerx/ems-server/blob/main/src/middlewares/verifyDeviceSignature.js) and [credential service](https://github.com/strengerx/ems-server/blob/main/src/services/device-credential.service.js) include signature checks and rotation/revocation primitives | Verify principal-to-body binding, replay controls across replicas, rotation, immediate revocation and decommission across all routes. |
+| Activity API / database | [Bulk schema](https://github.com/strengerx/ems-server/blob/main/src/modules/activity/activity.schema.js) expects integer durations; [service](https://github.com/strengerx/ems-server/blob/main/src/modules/activity/activity.service.js) uses unordered insertion | Agent sends fractional seconds. Agree precision, tenant-scoped idempotency, commit semantics, conflicting UUID handling and correlated per-row receipts. |
 | Product / privacy | [Agent participation](PHASE-09.md) uses local policy and short grants | Establish authenticated policy distribution, approval, timezone, monotonic rollback, expiry and local deletion acknowledgements. |
-| Fleet operations | [Device service](<../../../EMS V2/src/modules/device/device.service.js>) and [endpoint status](PHASE-12.md) | Confirm freshness thresholds, operational-only access, redaction and incident routing against the deployed fleet view. |
-| Security operations | [Activity routes](<../../../EMS V2/src/modules/activity/activity.routes.js>) use role checks | Verify organization filters on every read/write, immutable access/export logs, review and retention. A role alone is not proof of tenant isolation. |
+| Fleet operations | [Device service](https://github.com/strengerx/ems-server/blob/main/src/modules/device/device.service.js) and [endpoint status](PHASE-12.md) | Confirm freshness thresholds, operational-only access, redaction and incident routing against the deployed fleet view. |
+| Security operations | [Activity routes](https://github.com/strengerx/ems-server/blob/main/src/modules/activity/activity.routes.js) use role checks | Verify organization filters on every read/write, immutable access/export logs, review and retention. A role alone is not proof of tenant isolation. |
 | Privacy operations | No verified end-to-end employee request workflow | Authenticate requester, verify authority and scope, approve export/deletion, reconcile all copies including backups, record outcome and communicate completion. |
 
 ## Run the isolated exercise

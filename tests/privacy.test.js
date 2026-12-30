@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createPrivacy } from "../src/privacy/policy.js";
 
 const device = { registered:1, device_id:"machine", service_server_id:"lab" };
-const start = +new Date(2026,11,28,10);
+const start = Date.parse("2026-12-28T10:00:00+05:30");
 const iso = at => new Date(at).toISOString();
 function setup() {
     const clock = { wall:start, ticks:0 };

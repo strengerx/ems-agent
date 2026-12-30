@@ -1,3 +1,4 @@
+import { agentPreferences } from "./agentPreferences.js";
 import { recordHeartbeat } from "../ops/events.js";
 import { privacy } from "../privacy/runtime.js";
 import { capacity } from "../database/sqlite.js";
@@ -11,7 +12,8 @@ import {
     sendDeviceHeartbeat,
 } from "../services/device.service.js";
 
-export function startHeartbeatWorker(build = buildHeartbeatDetails) {
+export function startHeartbeatWorker(build = buildHeartbeatDetails, updater) {
+    let preferences = agentPreferences();
     return startWorker({
         name: "Heartbeat Service",
         interval: config.timings.heartbeatIntervalMs,
@@ -30,9 +32,10 @@ export function startHeartbeatWorker(build = buildHeartbeatDetails) {
 
             let ticket;
             try {
-                const details = await build();
+                const details = preferences.metrics ? await build() : {};
                 ticket = privacy.request();
                 signal.throwIfAborted();
+                if (updater) details.deploymentStatus=updater.status();
                 details.storage = { ...capacity.health(), bulkEnabled: config.bulkEnabled };
                 if (ticket) details.activityPolicy = { revision: ticket.revision, hash: ticket.hash };
                 const reply = await sendDeviceHeartbeat(device, details, signal);
@@ -43,7 +46,10 @@ export function startHeartbeatWorker(build = buildHeartbeatDetails) {
                 }
                 recordHeartbeat(reply, privacy.authorize(ticket, reply, getFirstDevice()));
 
+                preferences = agentPreferences(reply?.agentConfig);
+                updater?.receive(reply);
                 logger.debug({ msg: "Heartbeat sent" });
+                return { nextIntervalMs: preferences.nextIntervalMs };
             } catch (err) {
                 privacy.fail(ticket);
                 signal.throwIfAborted();

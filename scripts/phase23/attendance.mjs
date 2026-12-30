@@ -62,19 +62,29 @@ export async function checkAttendance({page,button,text,pass,url,apiCall,manager
     assert.equal(record.netMs+record.idleMs+record.breakMs,Date.parse(record.checkOut)-Date.parse(record.checkIn));
     const report = await apiCall("attendance/exceptions?month="+record.day.slice(0,7),{headers:managerHeaders});
     assert.ok(report.data.some(r=>r.employeeId===String(employee._id))===Boolean(record.lateMs || record.earlyMs));
-    for (const width of [1440,390]) {
+    await page.keyboard.press("/");
+    const palette = page.getByRole("dialog",{name:"Search workspace"});
+    await palette.getByRole("combobox").fill("Settings");
+    await palette.getByText("No matching results.").waitFor();
+    await page.keyboard.press("Escape");
+    await palette.waitFor({state:"hidden"});
+    for (const width of [1440,820,390]) {
         await page.setViewportSize({width,height:900});
         if (width<1024) await page.waitForFunction(()=>document.querySelector("aside").getBoundingClientRect().right<=0);
         const fonts = await page.evaluate(async()=>{
             await document.fonts.ready;
-            return {heading:getComputedStyle(document.querySelector("h1")).fontFamily,
+            return {headingWeight:getComputedStyle(document.querySelector("h1")).fontWeight,
+                bodyWeight:getComputedStyle(document.body).fontWeight,
+                heading:getComputedStyle(document.querySelector("h1")).fontFamily,
                 body:getComputedStyle(document.body).fontFamily,loaded:[...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family),
                 fits:document.documentElement.scrollWidth<=innerWidth};
         });
         assert.ok(fonts.fits);
-        assert.match(fonts.heading,/Bricolage Grotesque/);
-        assert.match(fonts.body,/Onest/);
-        for (const name of ["Onest","Bricolage Grotesque"]) assert.ok(fonts.loaded.some(f=>f.includes(name)));
+        assert.equal(fonts.headingWeight,"700");
+        assert.equal(fonts.bodyWeight,"300");
+        assert.match(fonts.heading,/^"?Oswald/);
+        assert.match(fonts.body,/^"?Sentient/);
+        for(const family of ["Sentient","Oswald"]) assert.ok(fonts.loaded.some(f=>f.includes(family)));
         if (process.argv.includes("--preview")) await page.screenshot({path:path.join(os.tmpdir(),"ems23-"+width+".png")});
     }
     pass("attendance access, shift snapshot, consent, stale actions, monthly totals and local fonts at both widths");

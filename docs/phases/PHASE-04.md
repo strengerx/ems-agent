@@ -17,7 +17,7 @@ The equivalent with the pinned Node selected is `npm ci`, `npm test`, `npm audit
 
 ## Install and verify a clean candidate
 
-1. Copy only the five build files (including the two dotfiles) from [dist](../../dist) to an empty installation directory outside this checkout. The build refuses unexpected files in its output folder rather than deleting them. Do not use the build folder as a running installation.
+1. Copy only the five build files (including the two dotfiles) from the generated dist directory to an empty installation directory outside this checkout. The build refuses unexpected files in its output folder rather than deleting them. Do not use the build folder as a running installation.
 2. In the new folder, with the pinned Windows x64 Node, run `npm ci --omit=dev`. The output is a locked Node distribution, not a standalone executable. Keep optional native dependencies and install scripts enabled. The build embeds version metadata and ships the same lockfile.
 3. Set `EMS_ENV_FILE` in the launching process to an absolute protected configuration path, or place a separate configuration beside the installed entry point. An unrelated working directory's environment file is ignored. The packaged example defaults to production and deliberately contains no credentials or addresses. Set all three endpoint URLs and exact approved HTTPS origins. Use only synthetic credentials in the lab.
 4. Run `node index.js --check` from the installation or use its absolute entry path from another working directory. A successful check returns version, native and storage status. It prepares the private directory, loads Win32 symbols and tests SQLite in memory. It does not register, sample foreground data, open a persistent database or start workers.

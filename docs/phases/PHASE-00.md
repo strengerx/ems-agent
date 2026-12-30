@@ -41,7 +41,7 @@ The normal suite passed 11/11 and the build succeeded. The production audit repo
 
 ## Integration inventory — static review only
 
-The adjacent server is a **candidate** counterpart, not a verified staging deployment. The [server mounts](<../../../EMS V2/src/app.js>), [device routes](<../../../EMS V2/src/modules/device/device.routes.js>), [activity routes](<../../../EMS V2/src/modules/activity/activity.routes.js>) and [agent-key middleware](<../../../EMS V2/src/middlewares/agentAuth.js>) were read without starting the service.
+The adjacent server is a **candidate** counterpart, not a verified staging deployment. The [server mounts](https://github.com/strengerx/ems-server/blob/main/src/app.js), [device routes](https://github.com/strengerx/ems-server/blob/main/src/modules/device/device.routes.js), [activity routes](https://github.com/strengerx/ems-server/blob/main/src/modules/activity/activity.routes.js) and [agent-key middleware](https://github.com/strengerx/ems-server/blob/main/src/middlewares/agentAuth.js) were read without starting the service.
 
 | Agent default POST path | Candidate server behavior | Decision needed |
 |---|---|---|

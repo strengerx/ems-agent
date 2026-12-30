@@ -1,9 +1,10 @@
+import { localClock, organizationZone, scheduleTime } from "./clock.js";
 import { createInterface } from "node:readline";
 import config from "../config/index.js";
 import db from "../database/sqlite.js";
 import { getFirstDevice } from "../repositories/device.repository.js";
 import { getCurrentActivity } from "../state/activity.state.js";
-import { privacy } from "./runtime.js";
+import { privacy, memory } from "./runtime.js";
 
 const notice = [
     "EMS preview: foreground observation for lab validation, NOT attendance or proof of work.",
@@ -14,15 +15,15 @@ const notice = [
     "The configured EMS service receives activity only when bulk delivery is enabled.",
     "Local synced retention: " + config.retention.activityRetentionDays + " days; pending and held rows stay for review.",
     "Contact the privacy owner for server and backup retention, access, correction or deletion.",
-    "Commands: status | join REVISION | decline | pause | resume | review REVISION | list [page] | correct ID | delete ID | replay ID",
+    "Commands: status | join | remember | decline | pause | resume | review REVISION | list [page] | correct ID | delete ID | replay ID",
 ].join("\n");
 
 function describe() {
     const { policy } = privacy.status();
     if (!policy) return "No valid privacy policy. Activity recording and delivery are blocked.";
-    return "Policy " + policy.revision + " expires " + policy.expiresAt +
-        "; local days (Sun=0): " + policy.days.join(",") +
-        "; minutes after midnight: " + policy.startMinute + "-" + policy.endMinute +
+    return "Policy " + policy.revision + " expires " + localClock(Date.parse(policy.expiresAt),policy.zone).exact +
+        "; scheduled days (Sun=0): " + policy.days.join(",") +
+        "; hours (" + (policy.zone??organizationZone) + "): " + scheduleTime(policy.startMinute) + "-" + scheduleTime(policy.endMinute) +
         "; live app sharing: " + (policy.live === true ? "on" : "off") +
         "; allowed: " + policy.apps.join(", ") + "; excluded: " + (policy.exclude.join(", ") || "none");
 }
@@ -31,12 +32,19 @@ export function privacyCommand(line) {
     const [verb, arg, extra] = line.trim().split(/\s+/);
     if (extra) return "Invalid command";
     if (verb === "status") return notice + "\n" + describe();
-    if (verb === "join" || verb === "review") {
-        return privacy.join(arg, verb === "review") ? "Waiting for fresh server authorization." : describe();
+    if (["review","join"].includes(verb)) memory.forget();
+    if (verb==="remember") {
+        const {policy,state}=privacy.status();
+        if (!policy || state==="expired" || !memory.remember()) return "First join in Activity privacy and wait for the next heartbeat.";
+        privacy.join(policy.revision);
+        return "Remembered for this policy and assignment. Waiting for fresh authorization.";
     }
-    if (verb === "pause") privacy.pause();
+    if (verb === "join" || verb === "review") {
+        return privacy.join(arg ?? (verb==="join"?privacy.status().policy?.revision:undefined), verb === "review") ? "Waiting for fresh server authorization." : describe();
+    }
+    if (verb === "pause") { privacy.pause(); memory.forget(); }
     else if (verb === "resume") privacy.resume();
-    else if (verb === "decline") privacy.decline();
+    else if (verb === "decline") { privacy.decline(); memory.forget(); }
     else if (["list","correct","delete","replay"].includes(verb)) {
         const device = getFirstDevice();
         const review = privacy.session(device, true);
@@ -78,8 +86,7 @@ export function privacyCommand(line) {
 
 export function startPrivacyConsole(collector) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        privacy.decline();
-        return { stop: () => privacy.decline() };
+        return { stop: () => privacy.disconnect() };
     }
     const ui = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 });
     let previous, shown;

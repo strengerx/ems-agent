@@ -1,3 +1,4 @@
+import { events } from "../ops/events.js";
 import { privacy, receivePolicy } from "../privacy/runtime.js";
 import { getCurrentActivity } from "../state/activity.state.js";
 import { agentKeyHeaders } from "./agent-key.js";
@@ -75,11 +76,14 @@ export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
                 "oldestPendingAgeMs","databaseBytes","walBytes","backupBytes","logBytes"]),
             paused: storage.paused === true, bulkEnabled: config.bulkEnabled,
             metricsUnavailable: storage.metricsUnavailable === true,
+            unverifiedReceipt: events.unverifiedReceipt,
+            lastAcceptedUploadAt: events.lastAcceptedUploadAt ? new Date(events.lastAcceptedUploadAt).toISOString() : undefined,
             reason: ["recovery","write-error","unavailable","disk","rows","bytes"].includes(storage.reason)
                 ? storage.reason : null,
         },
+        deploymentStatus: details.deploymentStatus,
         observation: {state,observing:!!projected,app},
-        activityPolicy: activityPolicy && { revision: activityPolicy.revision, hash: activityPolicy.hash },
+        activityPolicy: activityPolicy ? { revision: activityPolicy.revision, hash: activityPolicy.hash } : undefined,
     };
     const headers = await buildAuthHeaders("POST", config.server.heartbeatUrl, payload);
     const response = await postWithRetry(config.server.heartbeatUrl, payload, {
@@ -91,6 +95,6 @@ export const sendDeviceHeartbeat = async (device, details = {}, signal) => {
                 throw Error("Activity changed before heartbeat");
         },
     });
-    receivePolicy(response.data);
+    receivePolicy(response.data,device);
     return response.data;
 };

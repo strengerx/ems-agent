@@ -1,7 +1,7 @@
 # Phase 23 - Attendance and work sessions
 
 2026-12-29 | Windows x64, Node 24.24.0 | Local verification only.
-[API](<../../../EMS V2/README.md>) ee01e52 and [dashboard](../../../EMS-CLIENT-RF/README.md) ba400ad.
+[API](https://github.com/strengerx/ems-server/blob/main/README.md) ee01e52 and [dashboard](https://github.com/strengerx/ems-client/blob/main/README.md) ba400ad.
 [Phase 15](PHASE-15.md) release hold remains.
 
 ## Set up a shift

@@ -1,0 +1,77 @@
+import { once } from "node:events";
+import assert from "node:assert/strict";
+import { randomUUID,randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+export async function checkAccess({api,apiCall,apiImport,pass,client,base}) {
+    const {TOTP,Secret}=createRequire(path.join(api,"package.json"))("otpauth");
+    const {registerEmployee}=await apiImport("modules/auth/auth.service.js");
+    const password=randomUUID();
+    const email="phase33@example.invalid";
+    const person=await registerEmployee({name:"Security fixture",email,password});
+    const reviewerPassword=randomUUID();
+    const second=await registerEmployee({name:"Reviewer",role:"admin",email:"reviewer@example.invalid",password:reviewerPassword});
+    const browser=randomBytes(32).toString("hex");
+    const headers=(token,key=browser)=>({"Content-Type":"application/json",Authorization:"Bearer "+token,"x-ems-browser":key});
+    const post=(route,body,token,status=200,key)=>apiCall(route,{method:"POST",body:JSON.stringify(body),...(token&&{headers:headers(token,key)})},status);
+    const login=(code,status=200,key)=>post("auth/login",{email,password,code},"none",status,key);
+    const get=(token,status=200,key)=>apiCall("access",{headers:headers(token,key)},status);
+    const account=person.token;
+    assert.ok((await get(account)).sessions.every(s=>s.own));
+    await post("access/roles",{name:"No",grants:["audit.read"]},account,403);
+    await post("access/password",{password,next:"weakpass"},account,400);
+    const {secret,recovery}=await post("access/setup",{password},account);
+    const totp=new TOTP({secret:Secret.fromBase32(secret)});
+    const code=totp.generate();
+    await post("access/enable",{code},account);
+    await get(account,401);
+    await login(undefined,401);
+    await login(code,401);
+    const nextCode=totp.generate({timestamp:Date.now()+30000});
+    const withFactor=(await login(nextCode)).token;
+    assert.equal((await get(withFactor)).mfa,true);
+    await login(nextCode,401);
+    const access=(await login(recovery)).token;
+    await get(withFactor,401);
+    assert.equal((await get(access)).mfa,false);
+    await post("access/restrictions",{password,browser:true,ip:true},access);
+    await get(access,401);
+    await login(undefined,401,randomBytes(32).toString("hex"));
+    const pinned=(await login()).token;
+    await get(pinned,401,randomBytes(32).toString("hex"));
+    assert.equal((await get(pinned)).pinned,true);
+    const adminSession=(await apiCall("access")).sessions.find(s=>s.current);
+    await post("access/sessions/revoke",{session:adminSession.id},pinned,403);
+    const role=await post("access/roles",{name:"Auditor",grants:["audit.read"]});
+    const request=await post("access/requests",{action:"Assign",target:person.employee._id,roleId:role._id});
+    const decide="access/requests/"+request._id+"/decision";
+    await post(decide,{approve:true},undefined,403);
+    await post(decide,{approve:true},second.token);
+    await post(decide,{approve:true},second.token,409);
+    await get(pinned,401);
+    const fresh=(await login()).token;
+    await apiCall("audit",{headers:headers(fresh)});
+    await apiCall("employees",{headers:headers(fresh)},403);
+    const overview=await get(fresh);
+    assert.deepEqual(overview.grants,["audit.read"]);
+    assert.ok(overview.signals.some(s=>s.kind==="Access blocked"));
+    for(const sensitive of [secret,recovery,browser,password]) assert.ok(!JSON.stringify(overview).includes(sensitive));
+    await post("access/sessions/revoke",{session:overview.sessions.find(s=>s.current).id},fresh);
+    await get(fresh,401);
+    await post("access/restrictions",{password:reviewerPassword,browser:true,ip:true},second.token);
+    const reviewer=await post("auth/login",{email:"reviewer@example.invalid",password:reviewerPassword},"none");
+    const connect=key=>client.io(base,{auth:{token:"Bearer "+reviewer.token,browser:key},forceNew:true,reconnection:false});
+    const wrong=connect(randomBytes(32).toString("hex"));
+    try { await once(wrong,"connect_error",{signal:AbortSignal.timeout(5000)}); } finally {wrong.disconnect();}
+    const socket=connect(browser);
+    try {
+        await once(socket,"connect",{signal:AbortSignal.timeout(5000)});
+        const current=(await get(reviewer.token)).sessions.find(s=>s.current);
+        const disconnected=once(socket,"disconnect",{signal:AbortSignal.timeout(5000)});
+        await post("access/sessions/revoke",{session:current.id},reviewer.token);
+        await disconnected;
+    } finally {socket.disconnect();}
+    pass("restricted Socket.IO handshake and individual session disconnect");
+    pass("MFA enrollment, replay denial, recovery, browser restrictions, dual approval, delegated access and session revocation");
+}
