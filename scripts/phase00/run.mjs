@@ -93,21 +93,6 @@ try {
     report.affectedPackages = Object.keys(result.vulnerabilities).sort();
     const guard = path.join(project, "scripts/phase00/guard.mjs");
     const guarded = ["--import", pathToFileURL(guard).href];
-    report.stage = "powershell";
-    const ps = path.join(env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
-    const { SystemRoot, TEMP, TMP, USERPROFILE, LOCALAPPDATA } = env;
-    const minimal = { SystemRoot, TEMP, TMP, USERPROFILE };
-    const shellEnv = { ...minimal, LOCALAPPDATA, APPDATA: env.APPDATA, windir: SystemRoot,
-        PATH: path.join(SystemRoot,"System32"), SystemDrive: env.SystemDrive, ProgramData: env.ProgramData };
-    for (const [label, childEnv] of Object.entries({ lab:env, minimal, tray:{...minimal, LOCALAPPDATA}, shellEnv })) {
-        const start = Date.now();
-        const probe = spawnSync(ps, ["-NoProfile", "-NonInteractive", "-Command",
-            "Write-Output 1; $null = Get-Acl -LiteralPath $env:TEMP; Write-Output 2"], {
-            env: childEnv, cwd: project, encoding: "utf8", timeout: 35000, windowsHide:true,
-        });
-        console.log("PowerShell probe",label,Date.now()-start,probe.status,probe.error?.code,
-            probe.stdout?.includes("1"),probe.stdout?.includes("2"));
-    }
     report.stage = "tests";
     const testFiles = fs.readdirSync(path.join(project,"tests")).filter(name => name.endsWith(".test.js"));
     const tests = run([...guarded, "--test", "--test-reporter=./scripts/phase00/reporter.mjs", "tests/*.test.js"],
@@ -118,40 +103,12 @@ try {
     required(["scripts/build.js"]);
     report.build = true;
     report.bundleSha256 = hash(read("dist/index.js"));
-    report.stage = "relocation";
+    report.stage = "source-check";
     const relocated = path.join(lab, "isolated", "install", "dist");
     const cwd = path.join(lab, "other-cwd");
     fs.mkdirSync(cwd);
     fs.writeFileSync(path.join(cwd, ".env"), "AGENT_VERSION=wrong-directory\n");
-    // Diagnose source startup without publishing configuration, paths or child output.
-    report.stage = "source-check";
-    const sourceRun = run([path.join(project, "index.js"), "--check"], { cwd });
-    if (sourceRun.status !== 0) {
-        report.sourceExit = sourceRun.status;
-        const probe = run(["--input-type=module", "-e", `
-            let step = "config";
-            try {
-                const config = await import("./src/config/index.js");
-                config.validateConfig();
-                step = "storage";
-                const { prepareStorage } = await import("./src/config/storage.js");
-                prepareStorage();
-                step = "native";
-                (await import("./src/config/native.js")).checkNativeModules();
-            } catch (err) {
-                const code = ["ENOENT","EACCES","ETIMEDOUT","EPERM","ERR_DLOPEN_FAILED","ERR_MODULE_NOT_FOUND"].includes(err.code) ? err.code : "other";
-                console.log(JSON.stringify({step, code, status: Number.isInteger(err.status) ? err.status : null}));
-                process.exitCode = 1;
-            }
-        `]);
-        if (probe.status === 1 && probe.stdout.startsWith("{")) {
-            const {step,code,status} = JSON.parse(probe.stdout);
-            report.sourceFailure = {step,code,status};
-            console.error("Source preflight:",step,code,status);
-        }
-        throw Error("Source check exited unsuccessfully");
-    }
-    const sourceCheck = JSON.parse(sourceRun.stdout);
+    const sourceCheck = JSON.parse(required([path.join(project, "index.js"), "--check"], { cwd }));
     if (sourceCheck.version !== pkg.version || sourceCheck.native !== "ok") throw Error("Source check failed");
     report.sourceCheck = sourceCheck;
     report.stage = "relocation";
@@ -160,6 +117,7 @@ try {
         throw Error("Distribution lockfile mismatch");
     }
     required([npm, "ci", "--omit=dev", "--no-fund", "--no-audit"], { cwd: relocated, timeout: 600000 });
+    report.stage = "bundle-check";
     const launch = run([path.join(relocated, "index.js"), "--check"], { cwd });
     if (launch.status === 0 && JSON.stringify(JSON.parse(launch.stdout)) !== JSON.stringify(sourceCheck)) {
         throw Error("Source and bundle checks disagree");
