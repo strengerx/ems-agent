@@ -1,6 +1,8 @@
 // Static WinForms program. All untrusted data arrives as JSON on stdin, never as code.
 export const trayUI = String.raw`
 $ErrorActionPreference = 'Stop'
+# Resolve the built-in WinForms and JSON cmdlets without searching module paths.
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1"
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
