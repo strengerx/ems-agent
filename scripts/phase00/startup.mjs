@@ -68,6 +68,7 @@ function exerciseStartup(results) {
     assert.equal(boot().status,0);
     assert.equal(backups(),before+1);
     inspect(db => {
+        assert.deepEqual(db.pragma("index_info(idx_queue_scope)").map(column => column.name), ["policy_id", "id"]);
         assert.equal(db.prepare("SELECT device_id FROM device").pluck().get(),identity);
         assert.deepEqual(db.prepare("SELECT device_id,window_title,policy_id,sync_status FROM activities").raw().all(),
             [[identity,null,null,0]]);
