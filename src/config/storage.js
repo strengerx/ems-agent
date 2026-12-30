@@ -30,7 +30,7 @@ foreach ($target in @($env:EMS_PRIVATE_ROOT, [IO.Path]::Combine($env:EMS_PRIVATE
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $allowed = @($user.Value, 'S-1-5-18', 'S-1-5-32-544')
 if (![IO.Directory]::Exists($target)) {
-    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetAccessRuleProtection($true, $false)
     foreach ($sid in $allowed) {
         $principal = [Security.Principal.SecurityIdentifier]::new($sid)
@@ -39,7 +39,8 @@ if (![IO.Directory]::Exists($target)) {
     }
     [void][IO.Directory]::CreateDirectory($target, $acl)
 }
-$acl = Get-Acl -LiteralPath $target
+# Avoid loading the PowerShell Security module on every agent startup.
+$acl = [IO.Directory]::GetAccessControl($target)
 if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed) { exit 2 }
 foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
     if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $allowed) { exit 3 }
