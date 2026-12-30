@@ -56,7 +56,8 @@ function exerciseStartup(results) {
         identity = db.prepare("SELECT device_id FROM device WHERE registered=0").pluck().get();
         assert.ok(identity);
         assert.equal(db.prepare("SELECT count(*) FROM activities").pluck().get(),0);
-        db.exec("ALTER TABLE activities DROP COLUMN policy_id; PRAGMA user_version=2");
+        // Recreate the older schema without leaving an index on the removed column.
+        db.exec("DROP INDEX idx_queue_scope; ALTER TABLE activities DROP COLUMN policy_id; PRAGMA user_version=2");
         db.prepare("INSERT INTO activities(device_id,uuid,window_title,started_at,ended_at) VALUES (?,?,'fixture',?,?)")
             .run(identity, crypto.randomUUID(), "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z");
     });
@@ -67,6 +68,7 @@ function exerciseStartup(results) {
     assert.equal(boot().status,0);
     assert.equal(backups(),before+1);
     inspect(db => {
+        assert.deepEqual(db.pragma("index_info(idx_queue_scope)").map(column => column.name), ["policy_id", "id"]);
         assert.equal(db.prepare("SELECT device_id FROM device").pluck().get(),identity);
         assert.deepEqual(db.prepare("SELECT device_id,window_title,policy_id,sync_status FROM activities").raw().all(),
             [[identity,null,null,0]]);

@@ -103,7 +103,7 @@ try {
     required(["scripts/build.js"]);
     report.build = true;
     report.bundleSha256 = hash(read("dist/index.js"));
-    report.stage = "relocation";
+    report.stage = "source-check";
     const relocated = path.join(lab, "isolated", "install", "dist");
     const cwd = path.join(lab, "other-cwd");
     fs.mkdirSync(cwd);
@@ -111,11 +111,13 @@ try {
     const sourceCheck = JSON.parse(required([path.join(project, "index.js"), "--check"], { cwd }));
     if (sourceCheck.version !== pkg.version || sourceCheck.native !== "ok") throw Error("Source check failed");
     report.sourceCheck = sourceCheck;
+    report.stage = "relocation";
     fs.cpSync(path.join(project, "dist"), relocated, { recursive: true });
     if (!read("package-lock.json").equals(fs.readFileSync(path.join(relocated, "package-lock.json")))) {
         throw Error("Distribution lockfile mismatch");
     }
     required([npm, "ci", "--omit=dev", "--no-fund", "--no-audit"], { cwd: relocated, timeout: 600000 });
+    report.stage = "bundle-check";
     const launch = run([path.join(relocated, "index.js"), "--check"], { cwd });
     if (launch.status === 0 && JSON.stringify(JSON.parse(launch.stdout)) !== JSON.stringify(sourceCheck)) {
         throw Error("Source and bundle checks disagree");
